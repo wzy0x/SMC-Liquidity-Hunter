@@ -15102,6 +15102,128 @@
     return { ...partial, narrative, sessionState };
   }
 
+  // ../../ict-visualizer/src/declutter.ts
+  var PIVOT_KEEP_MAX = 6;
+  var BREAK_KEEP_MAX = 5;
+  var OB_KEEP_MAX = 3;
+  var FVG_KEEP_MAX = 4;
+  var POOL_KEEP_PER_SIDE = 2;
+  function atrAt(candles, period = 14) {
+    const n = candles.length;
+    if (n < 2) return 0;
+    const start = Math.max(1, n - period);
+    let sum = 0;
+    for (let i = start; i < n; i++) {
+      const c = candles[i];
+      const pc = candles[i - 1].close;
+      sum += Math.max(c.high - c.low, Math.abs(c.high - pc), Math.abs(c.low - pc));
+    }
+    return sum / (n - start);
+  }
+  function zoneGap(lo, hi, price) {
+    const a = Math.min(lo, hi);
+    const b = Math.max(lo, hi);
+    if (price < a) return a - price;
+    if (price > b) return price - b;
+    return 0;
+  }
+  function selectBreaks(breaks) {
+    const runs = [];
+    for (const b of breaks) {
+      const prev = runs[runs.length - 1];
+      if (prev && prev.type === b.type && prev.direction === b.direction) {
+        runs[runs.length - 1] = b;
+      } else {
+        runs.push(b);
+      }
+    }
+    return runs.slice(-BREAK_KEEP_MAX);
+  }
+  function selectPivots(pivots, breaks, pools) {
+    const isHigh = (p) => p.type === "HH" || p.type === "LH";
+    const picked = /* @__PURE__ */ new Map();
+    for (const b of breaks) {
+      for (const p of pivots) {
+        if (p.index <= b.index && Math.abs(p.price - b.price) <= 1e-6) {
+          picked.set(p.index, p);
+          break;
+        }
+      }
+    }
+    for (const side of [true, false]) {
+      const list = pivots.filter((p) => isHigh(p) === side);
+      for (const p of list.slice(-2)) picked.set(p.index, p);
+    }
+    const coveredByPool = (p) => pools.some((pool) => Math.abs(pool.price - p.price) <= Math.max(1e-6, p.price * 2e-4));
+    const kept = [...picked.values()].sort((a, b) => a.index - b.index).filter((p) => !coveredByPool(p));
+    return kept.slice(-PIVOT_KEEP_MAX);
+  }
+  function selectKeyAnnotations(report, candles, density) {
+    const last = candles[candles.length - 1];
+    const price = last?.close ?? report.currentPrice;
+    const atr = atrAt(candles, 14);
+    const allActiveObs = report.orderBlocks.filter((o) => o.valid && !o.isMitigated);
+    const allActiveFvgs = report.fvg.filter((g) => g.fillFraction < 0.5);
+    const allActivePools = report.liquidity.pools.filter((p) => !p.wasSwept);
+    if (density === "all" || !Number.isFinite(price) || atr <= 0) {
+      const above2 = allActivePools.filter((p) => p.price > price).sort((a, b) => a.price - b.price);
+      const below2 = allActivePools.filter((p) => p.price < price).sort((a, b) => b.price - a.price);
+      return {
+        density: "all",
+        pivots: report.structure.pivots,
+        breaks: report.structure.breaks,
+        obs: allActiveObs,
+        fvgs: allActiveFvgs,
+        pools: allActivePools,
+        nearestBSL: above2[0] ?? report.liquidity.nearestBSL ?? null,
+        nearestSSL: below2[0] ?? report.liquidity.nearestSSL ?? null,
+        hidden: { pivots: 0, breaks: 0, obs: 0, fvgs: 0, pools: 0 },
+        atr,
+        radius: Infinity
+      };
+    }
+    const radius = Math.max(6 * atr, price * 0.02);
+    const breaks = selectBreaks(report.structure.breaks);
+    const obs = allActiveObs.filter((o) => {
+      const lo = Math.min(o.proximal, o.distal);
+      const hi = Math.max(o.proximal, o.distal);
+      return zoneGap(lo, hi, price) <= radius && hi - lo >= 0.25 * atr && o.confidence >= 0.6;
+    }).sort((a, b) => {
+      const da = zoneGap(Math.min(a.proximal, a.distal), Math.max(a.proximal, a.distal), price);
+      const db = zoneGap(Math.min(b.proximal, b.distal), Math.max(b.proximal, b.distal), price);
+      return da - db || b.confidence - a.confidence;
+    }).slice(0, OB_KEEP_MAX);
+    const fvgs = allActiveFvgs.filter((g) => g.top - g.bottom >= 0.4 * atr && zoneGap(g.bottom, g.top, price) <= radius).sort((a, b) => {
+      const da = zoneGap(a.bottom, a.top, price);
+      const db = zoneGap(b.bottom, b.top, price);
+      return da - db || a.fillFraction - b.fillFraction;
+    }).slice(0, FVG_KEEP_MAX);
+    const poolsWithin = allActivePools.filter((p) => Math.abs(p.price - price) <= radius);
+    const above = poolsWithin.filter((p) => p.price > price).sort((a, b) => a.price - b.price).slice(0, POOL_KEEP_PER_SIDE);
+    const below = poolsWithin.filter((p) => p.price < price).sort((a, b) => b.price - a.price).slice(0, POOL_KEEP_PER_SIDE);
+    const pools = [...below.slice().reverse(), ...above];
+    const pivots = selectPivots(report.structure.pivots, breaks, pools);
+    return {
+      density: "focus",
+      pivots,
+      breaks,
+      obs,
+      fvgs,
+      pools,
+      nearestBSL: above[0] ?? null,
+      nearestSSL: below[0] ?? null,
+      hidden: {
+        pivots: Math.max(0, report.structure.pivots.length - pivots.length),
+        breaks: Math.max(0, report.structure.breaks.length - breaks.length),
+        obs: Math.max(0, allActiveObs.length - obs.length),
+        fvgs: Math.max(0, allActiveFvgs.length - fvgs.length),
+        pools: Math.max(0, allActivePools.length - pools.length)
+      },
+      atr,
+      radius
+    };
+  }
+
   // ../../ict-visualizer/src/ai.ts
   var C = {
     bg: "#0b1118",
@@ -15518,8 +15640,9 @@
     const candles = r.candles;
     const last = candles[candles.length - 1];
     const lastMs = last.time * 1e3;
+    const sel = selectKeyAnnotations(r, candles, "focus");
     if (!breaksOnly) {
-      for (const p of r.structure.pivots.slice(-24)) {
+      for (const p of sel.pivots) {
         const isHigh = p.type === "HH" || p.type === "LH";
         const c = candles.find((x) => x.time === p.time);
         out.push({
@@ -15537,7 +15660,7 @@
           zLevel: 3
         });
       }
-      for (const ob of r.orderBlocks.filter((o) => o.valid && !o.isMitigated)) {
+      for (const ob of sel.obs) {
         const bullish = ob.type === "bullish";
         out.push({
           name: "smcZone",
@@ -15558,7 +15681,7 @@
           zLevel: 2
         });
       }
-      for (const g of r.fvg.filter((x) => x.fillFraction < 0.5)) {
+      for (const g of sel.fvgs) {
         const bullish = g.type === "bullish";
         out.push({
           name: "smcZone",
@@ -15579,7 +15702,7 @@
           zLevel: 2
         });
       }
-      for (const p of r.liquidity.pools.filter((x) => !x.wasSwept).slice(0, 10)) {
+      for (const p of sel.pools) {
         const isBsl = p.type === "BSL" || p.type === "EQH";
         const isEq = p.type === "EQH" || p.type === "EQL";
         const color = isEq ? "#facc15" : isBsl ? C.up : C.down;
@@ -15602,24 +15725,6 @@
           zLevel: 3
         });
       }
-      for (const [label, pool] of [["\u5F15\u64CE \u6700\u8FD1BSL", r.liquidity.nearestBSL], ["\u5F15\u64CE \u6700\u8FD1SSL", r.liquidity.nearestSSL]]) {
-        if (!pool) continue;
-        const isBsl = label.includes("BSL");
-        out.push({
-          name: "smcTag",
-          points: [{ timestamp: lastMs, value: pool.price }],
-          extendData: {
-            text: `${label} ${fmtPrice(pool.price)}`,
-            color: isBsl ? C.up : C.down,
-            above: isBsl,
-            dy: 28,
-            size: 9,
-            bg: "rgba(30,22,10,0.9)"
-          },
-          lock: true,
-          zLevel: 4
-        });
-      }
       if (r.smt.detected && r.smt.time) {
         const c = candles.find((x) => x.time === r.smt.time);
         if (c) {
@@ -15640,7 +15745,7 @@
         }
       }
     }
-    for (const b of r.structure.breaks) {
+    for (const b of sel.breaks) {
       const bullish = b.direction === "bullish";
       const color = b.type === "BOS" ? C.gold : C.purple;
       let startTime = b.time;

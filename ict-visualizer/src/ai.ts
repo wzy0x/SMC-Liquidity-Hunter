@@ -8,6 +8,7 @@
  */
 import { init, registerOverlay } from "klinecharts";
 import { buildReport } from "../../artifacts/api-server/src/lib/smc/report.js";
+import { selectKeyAnnotations } from "./declutter.js";
 import type { Candle, SmcReport } from "../../artifacts/api-server/src/lib/smc/types.js";
 
 // ── 类型 ──────────────────────────────────────────────────────────────────────
@@ -599,10 +600,12 @@ function buildEngineOverlays(r: SmcReport, breaksOnly: boolean): any[] {
   const candles = r.candles;
   const last = candles[candles.length - 1];
   const lastMs = last.time * 1000;
+  // 与主页面一致：代码引擎视图也用关键位模式，避免远期 PD Array / 重复突破淹没对比
+  const sel = selectKeyAnnotations(r, candles, "focus");
 
   if (!breaksOnly) {
-    // 摆动点（最近 24 个）
-    for (const p of r.structure.pivots.slice(-24)) {
+    // 摆动点（关键锚点）
+    for (const p of sel.pivots) {
       const isHigh = p.type === "HH" || p.type === "LH";
       const c = candles.find((x) => x.time === p.time);
       out.push({
@@ -621,8 +624,8 @@ function buildEngineOverlays(r: SmcReport, breaksOnly: boolean): any[] {
       });
     }
 
-    // 活跃订单块
-    for (const ob of r.orderBlocks.filter((o) => o.valid && !o.isMitigated)) {
+    // 活跃订单块（关键位）
+    for (const ob of sel.obs) {
       const bullish = ob.type === "bullish";
       out.push({
         name: "smcZone",
@@ -644,8 +647,8 @@ function buildEngineOverlays(r: SmcReport, breaksOnly: boolean): any[] {
       });
     }
 
-    // 活跃 FVG
-    for (const g of r.fvg.filter((x) => x.fillFraction < 0.5)) {
+    // 活跃 FVG（关键位）
+    for (const g of sel.fvgs) {
       const bullish = g.type === "bullish";
       out.push({
         name: "smcZone",
@@ -667,8 +670,8 @@ function buildEngineOverlays(r: SmcReport, breaksOnly: boolean): any[] {
       });
     }
 
-    // 活跃流动性池
-    for (const p of r.liquidity.pools.filter((x) => !x.wasSwept).slice(0, 10)) {
+    // 活跃流动性池（关键位）
+    for (const p of sel.pools) {
       const isBsl = p.type === "BSL" || p.type === "EQH";
       const isEq = p.type === "EQH" || p.type === "EQL";
       const color = isEq ? "#facc15" : isBsl ? C.up : C.down;
@@ -689,26 +692,6 @@ function buildEngineOverlays(r: SmcReport, breaksOnly: boolean): any[] {
         },
         lock: true,
         zLevel: 3,
-      });
-    }
-
-    // 最近 BSL / SSL
-    for (const [label, pool] of [["引擎 最近BSL", r.liquidity.nearestBSL], ["引擎 最近SSL", r.liquidity.nearestSSL]] as const) {
-      if (!pool) continue;
-      const isBsl = label.includes("BSL");
-      out.push({
-        name: "smcTag",
-        points: [{ timestamp: lastMs, value: pool.price }],
-        extendData: {
-          text: `${label} ${fmtPrice(pool.price)}`,
-          color: isBsl ? C.up : C.down,
-          above: isBsl,
-          dy: 28,
-          size: 9,
-          bg: "rgba(30,22,10,0.9)",
-        },
-        lock: true,
-        zLevel: 4,
       });
     }
 
@@ -734,8 +717,8 @@ function buildEngineOverlays(r: SmcReport, breaksOnly: boolean): any[] {
     }
   }
 
-  // BOS / CHoCH（引擎全部模式与叠加模式都画）
-  for (const b of r.structure.breaks) {
+  // BOS / CHoCH（引擎全部模式与叠加模式都画；关键位模式下同段连续同向突破只留最后一根）
+  for (const b of sel.breaks) {
     const bullish = b.direction === "bullish";
     const color = b.type === "BOS" ? C.gold : C.purple;
     let startTime = b.time;
