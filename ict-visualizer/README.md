@@ -47,10 +47,10 @@ python -m http.server 8088 --directory ict-visualizer
 
 ```bash
 # 重新导出 BTC/ETH 永续 K 线 JSON（可选 --tf 1m,5m,15m,1h,4h,1d）
-pnpm --filter @workspace/scripts exec tsx ict-visualizer/scripts/export-data.ts
+pnpm run export:data
 
 # 重新打包浏览器端 bundle（klinecharts + lib/smc 引擎）
-pnpm run build:ict-visualizer
+pnpm run build
 ```
 
 ## 目录

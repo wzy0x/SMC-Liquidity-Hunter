@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  // ../../node_modules/.pnpm/klinecharts@10.1.1/node_modules/klinecharts/dist/index.esm.js
+  // node_modules/.pnpm/klinecharts@10.1.1/node_modules/klinecharts/dist/index.esm.js
   var extendStatics = function(d, b) {
     extendStatics = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(d2, b2) {
       d2.__proto__ = b2;
@@ -13879,7 +13879,7 @@
     return chart2;
   }
 
-  // src/lib/smc/config.ts
+  // artifacts/api-server/src/lib/smc/config.ts
   var SMC_CONFIG = {
     atrPeriod: 14,
     pivotLookback: 5,
@@ -13943,7 +13943,7 @@
     maxDailyCandles: 120
   };
 
-  // src/lib/smc/structure.ts
+  // artifacts/api-server/src/lib/smc/structure.ts
   function calcATR(candles, period) {
     const atr = new Array(candles.length).fill(0);
     for (let i = 1; i < candles.length; i++) {
@@ -14141,7 +14141,7 @@
     };
   }
 
-  // src/lib/smc/liquidity.ts
+  // artifacts/api-server/src/lib/smc/liquidity.ts
   function getSession(timestamp) {
     const hour = new Date(timestamp * 1e3).getUTCHours();
     if (hour >= 0 && hour < 6) return "asia";
@@ -14270,7 +14270,7 @@
     return { pools: topPools, nearestBSL, nearestSSL };
   }
 
-  // src/lib/smc/order-blocks.ts
+  // artifacts/api-server/src/lib/smc/order-blocks.ts
   function calcATR2(candles, period) {
     const atr = new Array(candles.length).fill(0);
     for (let i = 1; i < candles.length; i++) {
@@ -14442,7 +14442,7 @@
     return blocks.slice(-20);
   }
 
-  // src/lib/smc/fvg.ts
+  // artifacts/api-server/src/lib/smc/fvg.ts
   function avgVolume(candles, i, period = 20) {
     const start = Math.max(0, i - period);
     const slice = candles.slice(start, i);
@@ -14525,7 +14525,7 @@
     return gaps.slice(-30);
   }
 
-  // src/lib/smc/pd-array.ts
+  // artifacts/api-server/src/lib/smc/pd-array.ts
   function findDealingRange(candles, timeframe, windowBars) {
     const slice = candles.slice(-windowBars);
     const high = Math.max(...slice.map((c) => c.high));
@@ -14604,7 +14604,7 @@
     };
   }
 
-  // src/lib/smc/daily-bias.ts
+  // artifacts/api-server/src/lib/smc/daily-bias.ts
   function calcSMA(candles, period) {
     const sma = new Array(candles.length).fill(0);
     for (let i = period - 1; i < candles.length; i++) {
@@ -14709,7 +14709,7 @@
     return { bias: bias2, strength, consecutiveDays, referencedSwing, evidence };
   }
 
-  // src/lib/smc/smt.ts
+  // artifacts/api-server/src/lib/smc/smt.ts
   function findLocalExtremes(candles, lookback = 5) {
     const highs = [];
     const lows = [];
@@ -14806,7 +14806,7 @@
     return { detected: false, type: null, confidence: 0, time: null, primarySymbol, correlatedSymbol };
   }
 
-  // src/lib/smc/report.ts
+  // artifacts/api-server/src/lib/smc/report.ts
   function getSessionHour(candles) {
     return new Date(candles[candles.length - 1].time * 1e3).getUTCHours();
   }
@@ -15102,7 +15102,7 @@
     return { ...partial, narrative, sessionState };
   }
 
-  // ../../ict-visualizer/src/declutter.ts
+  // ict-visualizer/src/declutter.ts
   var PIVOT_KEEP_MAX = 6;
   var BREAK_KEEP_MAX = 5;
   var OB_KEEP_MAX = 3;
@@ -15224,7 +15224,7 @@
     };
   }
 
-  // ../../ict-visualizer/src/ai.ts
+  // ict-visualizer/src/ai.ts
   var C = {
     bg: "#0b1118",
     text: "#d7e0ea",

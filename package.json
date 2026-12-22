@@ -1,18 +1,25 @@
 {
-  "name": "workspace",
+  "name": "smc-liquidity-hunter",
   "version": "0.0.0",
+  "private": true,
   "license": "MIT",
   "scripts": {
-    "preinstall": "sh -c 'rm -f package-lock.json yarn.lock; case \"$npm_config_user_agent\" in pnpm/*) ;; *) echo \"Use pnpm instead\" >&2; exit 1 ;; esac'",
-    "build": "pnpm run typecheck && pnpm -r --if-present run build",
-    "typecheck:libs": "tsc --build",
-    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck",
-    "build:ict-visualizer": "pnpm --filter @workspace/api-server exec esbuild ../../ict-visualizer/src/main.ts --bundle --format=iife --target=es2020 --outfile=../../ict-visualizer/dist/app.js && pnpm --filter @workspace/api-server exec esbuild ../../ict-visualizer/src/ai.ts --bundle --format=iife --target=es2020 --outfile=../../ict-visualizer/ai/ai.js"
+    "build": "pnpm run build:ict-visualizer",
+    "build:ict-visualizer": "esbuild ict-visualizer/src/main.ts --bundle --format=iife --target=es2020 --outfile=ict-visualizer/dist/app.js && esbuild ict-visualizer/src/ai.ts --bundle --format=iife --target=es2020 --outfile=ict-visualizer/ai/ai.js",
+    "export:data": "tsx ict-visualizer/scripts/export-data.ts",
+    "audit:smc": "tsx artifacts/api-server/src/scripts/verify-smc.ts",
+    "test:smc": "tsx artifacts/api-server/src/lib/smc/structure.test.ts && tsx artifacts/api-server/src/lib/smc/fvg.test.ts && tsx artifacts/api-server/src/lib/smc/order-blocks.test.ts && tsx artifacts/api-server/src/lib/smc/liquidity.test.ts && tsx artifacts/api-server/src/lib/smc/pd-array.test.ts && tsx artifacts/api-server/src/lib/smc/daily-bias.test.ts && tsx artifacts/api-server/src/lib/smc/smt.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
-  "private": true,
+  "dependencies": {
+    "axios": "^1.17.0"
+  },
   "devDependencies": {
+    "@types/node": "^25.3.3",
+    "esbuild": "0.27.3",
     "klinecharts": "^10.1.1",
     "prettier": "^3.8.3",
+    "tsx": "^4.21.0",
     "typescript": "~5.9.3"
   }
 }
