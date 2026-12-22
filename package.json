@@ -7,7 +7,7 @@
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck",
-    "build:ict-visualizer": "pnpm --filter @workspace/api-server exec esbuild ../../ict-visualizer/src/main.ts --bundle --format=iife --target=es2020 --outfile=../../ict-visualizer/dist/app.js"
+    "build:ict-visualizer": "pnpm --filter @workspace/api-server exec esbuild ../../ict-visualizer/src/main.ts --bundle --format=iife --target=es2020 --outfile=../../ict-visualizer/dist/app.js && pnpm --filter @workspace/api-server exec esbuild ../../ict-visualizer/src/ai.ts --bundle --format=iife --target=es2020 --outfile=../../ict-visualizer/ai/ai.js"
   },
   "private": true,
   "devDependencies": {
