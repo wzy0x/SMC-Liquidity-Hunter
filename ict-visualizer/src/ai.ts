@@ -448,6 +448,29 @@ function createChart(): void {
   });
 }
 
+// ── 成交量副图（KLineChart 内置 VOL） ────────────────────────────────────────
+
+function addVolumePane(): void {
+  if (!chart) return;
+  try {
+    chart.createIndicator({
+      name: "VOL",
+      paneId: "volume",
+      styles: {
+        bars: [{ upColor: C.up, downColor: C.down, noChangeColor: "#8b98a9" }],
+        lines: [{ color: "#f0b90b" }, { color: "#60a5fa" }, { color: "#c084fc" }],
+        tooltip: {
+          title: { color: C.muted, size: 11, family: FONT },
+          legend: { color: C.muted, size: 11, family: FONT },
+        },
+      },
+    } as any);
+    chart.setPaneOptions({ id: "volume", height: 108 });
+  } catch (err) {
+    console.warn("成交量副图创建失败", err);
+  }
+}
+
 // ── AI 标注 → Overlay ─────────────────────────────────────────────────────────
 
 function buildAiOverlays(ai: AiData, candles: Candle[]): any[] {
@@ -597,10 +620,12 @@ function buildAiOverlays(ai: AiData, candles: Candle[]): any[] {
 
 function buildEngineOverlays(r: SmcReport, breaksOnly: boolean): any[] {
   const out: any[] = [];
-  const candles = r.candles;
+  // report.candles 只是最近 100 根切片，引擎的 pivot/break/OB/FVG index 相对完整序列；
+  // 显著性指标与时间戳对齐必须使用完整 500 根 K 线。
+  const candles = state.dataset?.candles ?? r.candles;
   const last = candles[candles.length - 1];
   const lastMs = last.time * 1000;
-  // 与主页面一致：代码引擎视图也用关键位模式，避免远期 PD Array / 重复突破淹没对比
+  // 与主页面一致：代码引擎视图也用显著位模式（成交量 + 波动筛选）
   const sel = selectKeyAnnotations(r, candles, "focus");
 
   if (!breaksOnly) {
@@ -1107,6 +1132,7 @@ async function boot(): Promise<void> {
     });
     chart!.setSymbol({ ticker: "BTCUSDT", pricePrecision: 1, volumePrecision: 2 });
     chart!.setPeriod({ type: "minute", span: 5 });
+    addVolumePane();
 
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {

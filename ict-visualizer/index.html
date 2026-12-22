@@ -145,10 +145,11 @@
       font-family: var(--mono); font-size: 11px; cursor: pointer;
     }
     .row:hover { background: #17222e; }
-    .row .t { color: var(--muted); font-size: 10px; min-width: 102px; }
+    .row .t { color: var(--muted); font-size: 10px; min-width: 94px; }
     .row .p { color: #e2e8f0; }
     .row .dim { color: var(--muted); font-size: 10px; }
-    .row .conf { margin-left: auto; color: var(--gold); font-size: 10px; }
+    .row .conf { margin-left: 4px; color: var(--gold); font-size: 10px; }
+    .row .sig { margin-left: auto; color: #facc15; font-size: 9px; white-space: nowrap; opacity: .85; }
     .row .dir { font-size: 10px; }
     .row .dir.bull { color: var(--up); }
     .row .dir.bear { color: var(--down); }
@@ -216,12 +217,12 @@
         <label class="chip"><input type="checkbox" data-layer="liquidity" checked /><span class="dot" style="background:#facc15"></span>流动性池 BSL/SSL/EQH/EQL</label>
         <label class="chip"><input type="checkbox" data-layer="smt" checked /><span class="dot" style="background:#22d3ee"></span>SMT</label>
         <span class="spacer"></span>
-        <label class="chip" title="只显示现价附近、结构上有意义的标注；取消勾选可看引擎原始全部标注"><input type="checkbox" id="focusMode" checked /><span class="dot" style="background:#94a3b8"></span>关键位模式</label>
-        <span class="legend-note">红涨 · 绿跌 · UTC 时间</span>
+        <label class="chip" title="按成交量与波动筛选：忽略量小 / 波动小的次要标注，只保留价格反应大的结构与区域（不按时间远近截断）；取消勾选可看引擎原始全部标注"><input type="checkbox" id="focusMode" checked /><span class="dot" style="background:#94a3b8"></span>显著位模式</label>
+        <span class="legend-note">红涨 · 绿跌 · UTC 时间 · 下方为成交量 VOL(MA5/10/20)</span>
       </div>
       <div id="chart"></div>
       <div class="footnote">
-        识别规则：摆动点 = ±lookback 窗口极值（0.5 ATR 噪声带）；BOS/CHoCH = 收盘价穿越最近未被破坏的摆动高/低点（顺势 BOS / 逆势 CHoCH，突破时间戳落在确认收盘 K 线上）；OB = 脉冲前最后一根反向 K 线且伴随 FVG；FVG = 三 K 线不重叠 + 实体/量能过滤；流动性池 = 局部极值，BSL/EQH 在上方、SSL/EQL 在下方（触碰 ≥2 次且高/低点差 &lt; 0.1% 标为 EQH/EQL）。图上默认「关键位模式」会在显示层折叠次要标注：距现价超过 max(6×ATR, 2%) 的远期 PD Array、同段连续同向 BOS 只留最后一根、摆动点只留突破锚点与最近高低点；取消勾选或点侧栏「显示全部」查看引擎原始输出。
+        识别规则：摆动点 = ±lookback 窗口极值（0.5 ATR 噪声带）；BOS/CHoCH = 收盘价穿越最近未被破坏的摆动高/低点（顺势 BOS / 逆势 CHoCH，突破时间戳落在确认收盘 K 线上）；OB = 脉冲前最后一根反向 K 线且伴随 FVG；FVG = 三 K 线不重叠 + 实体/量能过滤；流动性池 = 局部极值，BSL/EQH 在上方、SSL/EQL 在下方（触碰 ≥2 次且高/低点差 &lt; 0.1% 标为 EQH/EQL）。副图成交量 = VOL 柱 + MA5/10/20。图上默认「显著位模式」在显示层按成交量与波动筛选，而不是只留最近的：逐根计算成交量 / 前 20 根均量、实体与振幅 / 当根 ATR，综合反应分 = max(实体, 0.65×振幅) × (0.55 + 0.45×量能系数)；忽略综合反应小（量小且波动小）的次要标注，保留放量 / 大实体 / 大振幅的价格反应（突破看确认 K 线及前后 1–2 根、OB 看形成后 3 根内脉冲、FVG 看位移 K 线、池看形成极值 K 线；区域高度按本地 ATR 剔除碎块）。侧栏每行「量x×·分y」为对应 K 线的量能倍数与综合反应分；取消勾选或点侧栏「显示全部」查看引擎原始输出。
       </div>
     </section>
     <aside>

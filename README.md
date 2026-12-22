@@ -4,7 +4,7 @@
 
 - **SMC/ICT 引擎**：BOS / CHoCH、订单块 OB、FVG、流动性池 BSL/SSL/EQH/EQL、PD Array、日线偏好、SMT
 - **数据源**：币安 USDT-M 永续（BTCUSDT / ETHUSDT），优先 `fapi` 实时接口，不可达时回退 `data.binance.vision` 官方归档
-- **可视化**：KLineChart v10 页面（`ict-visualizer/`），支持关键位精简模式、多品种/多周期切换、AI 读图对照页 `/ai/`
+- **可视化**：KLineChart v10 页面（`ict-visualizer/`），支持按成交量 + 波动筛选的显著位模式、成交量副图、多品种/多周期切换、AI 读图对照页 `/ai/`
 - **审计**：SMC 识别准确性核对脚本与报告（`docs/smc-audit/`）
 
 原项目的 React 前端、Express/MCP 服务、数据库、交易账本、部署脚本、`claude-code-proxy`、设计稿等均已在本分支移除（需要时可在 `main` 或上游仓库查看）。

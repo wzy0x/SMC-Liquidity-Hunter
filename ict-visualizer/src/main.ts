@@ -13,8 +13,8 @@
 import { init, registerOverlay } from "klinecharts";
 import { buildReport } from "../../artifacts/api-server/src/lib/smc/report.js";
 import type { Candle, SmcReport } from "../../artifacts/api-server/src/lib/smc/types.js";
-import { selectKeyAnnotations } from "./declutter.js";
-import type { Density } from "./declutter.js";
+import { selectKeyAnnotations, metricKeys, SIGNIFICANCE_RULE } from "./declutter.js";
+import type { BarMetrics, Density } from "./declutter.js";
 
 // ── 颜色（红涨绿跌） ──────────────────────────────────────────────────────────
 const C = {
@@ -353,12 +353,49 @@ function createChart(): void {
   });
 }
 
+// ── 成交量副图（KLineChart 内置 VOL：成交量柱 + MA5/10/20） ────────────────────
+
+function addVolumePane(): void {
+  if (!chart) return;
+  try {
+    chart.createIndicator({
+      name: "VOL",
+      paneId: "volume",
+      styles: {
+        bars: [{ upColor: C.up, downColor: C.down, noChangeColor: "#8b98a9" }],
+        lines: [{ color: "#f0b90b" }, { color: "#60a5fa" }, { color: "#c084fc" }],
+        tooltip: {
+          title: { color: C.muted, size: 11, family: FONT },
+          legend: { color: C.muted, size: 11, family: FONT },
+        },
+      },
+    } as any);
+    chart.setPaneOptions({ id: "volume", height: 108 });
+  } catch (err) {
+    console.warn("成交量副图创建失败", err);
+  }
+}
+
+// ── 标注显著性展示 ────────────────────────────────────────────────────────────
+
+function sigTitle(m?: BarMetrics): string {
+  if (!m) return "";
+  return `成交量 ${m.volRatio.toFixed(2)}× 前${SIGNIFICANCE_RULE.volLookback}根均量 · 实体 ${m.bodyAtr.toFixed(2)} ATR · 振幅 ${m.rangeAtr.toFixed(2)} ATR · 综合反应分 ${m.score.toFixed(2)}`;
+}
+
+function sigBadge(m?: BarMetrics): string {
+  if (!m) return "";
+  return `<span class="sig" title="${sigTitle(m)}">量${m.volRatio.toFixed(1)}×·分${m.score.toFixed(2)}</span>`;
+}
+
 // ── 标注绘制 ──────────────────────────────────────────────────────────────────
 
 function applyOverlays(): void {
   if (!chart || !state.report || !state.dataset) return;
   const report = state.report;
-  const candles = report.candles;
+  // 注意：report.candles 只是最近 100 根切片，而 pivot/break/OB/FVG/pool 的 index
+  // 都是相对完整 K 线序列的；显著性指标与时间戳对齐必须用完整数据集。
+  const candles = state.dataset.candles;
   if (candles.length === 0) return;
   const last = candles[candles.length - 1];
   const layers = state.layers;
@@ -589,42 +626,47 @@ function renderSidebar(): void {
   `;
 
   const breaksRows = sel.breaks.slice().reverse().map((b) => `
-    <div class="row" data-jump="${b.time}">
+    <div class="row" data-jump="${b.time}" title="${sigTitle(sel.metrics[metricKeys.break(b)])}">
       <span class="t">${fmtTime(b.time)}</span>
       <span class="tag ${b.type === "BOS" ? "bos" : "choch"}">${b.type}</span>
       <span class="dir ${b.direction === "bullish" ? "bull" : "bear"}">${b.direction === "bullish" ? "看涨" : "看跌"}</span>
       <span class="p">${fmtPrice(b.price)}</span>
-    </div>`).join("") || `<div class="empty">${state.density === "focus" ? "关键位模式下无结构突破" : "暂无结构突破"}</div>`;
+      ${sigBadge(sel.metrics[metricKeys.break(b)])}
+    </div>`).join("") || `<div class="empty">${state.density === "focus" ? "显著位模式下无结构突破（突破前后均无放量 / 大波动反应）" : "暂无结构突破"}</div>`;
 
   const obRows = activeObs.slice().sort((a, b) => b.time - a.time).map((o) => `
-    <div class="row" data-jump="${o.time}">
+    <div class="row" data-jump="${o.time}" title="${sigTitle(sel.metrics[metricKeys.ob(o)])}">
       <span class="tag ${o.type === "bullish" ? "ob-bull" : "ob-bear"}">${o.type === "bullish" ? "看涨OB" : "看跌OB"}</span>
       <span class="p">${fmtPrice(o.proximal)}</span>
       <span class="dim">→ ${fmtPrice(o.distal)}</span>
       <span class="conf">${(o.confidence * 100).toFixed(0)}%</span>
-    </div>`).join("") || `<div class="empty">${state.density === "focus" ? "现价附近无有效订单块（远期 OB 已折叠）" : "暂无活跃订单块"}</div>`;
+      ${sigBadge(sel.metrics[metricKeys.ob(o)])}
+    </div>`).join("") || `<div class="empty">${state.density === "focus" ? "无显著脉冲形成的有效订单块（小波动 OB 已忽略）" : "暂无活跃订单块"}</div>`;
 
   const fvgRows = activeFvgs.slice().reverse().map((g) => `
-    <div class="row" data-jump="${g.time}">
+    <div class="row" data-jump="${g.time}" title="${sigTitle(sel.metrics[metricKeys.fvg(g)])}">
       <span class="tag ${g.type === "bullish" ? "fvg-bull" : "fvg-bear"}">${g.type === "bullish" ? "看涨FVG" : "看跌FVG"}</span>
       <span class="p">${fmtPrice(g.bottom)} – ${fmtPrice(g.top)}</span>
       <span class="dim">回补 ${Math.round(g.fillFraction * 100)}%</span>
-    </div>`).join("") || `<div class="empty">${state.density === "focus" ? "现价附近无有效 FVG（远期缺口已折叠）" : "暂无未回补 FVG"}</div>`;
+      ${sigBadge(sel.metrics[metricKeys.fvg(g)])}
+    </div>`).join("") || `<div class="empty">${state.density === "focus" ? "无显著位移形成的 FVG（碎缺口已忽略）" : "暂无未回补 FVG"}</div>`;
 
   const poolRows = activePools.map((p) => `
-    <div class="row" data-jump="${p.time}">
+    <div class="row" data-jump="${p.time}" title="${sigTitle(sel.metrics[metricKeys.pool(p)])}">
       <span class="tag ${p.type === "BSL" ? "liq-bsl" : p.type === "SSL" ? "liq-ssl" : "liq-eq"}">${p.type}</span>
       <span class="p">${fmtPrice(p.price)}</span>
       <span class="dim">${p.touches} 触 · 扫荡概率 ${(p.probabilityOfSweep * 100).toFixed(0)}%</span>
-    </div>`).join("") || `<div class="empty">暂无活跃流动性池</div>`;
+      ${sigBadge(sel.metrics[metricKeys.pool(p)])}
+    </div>`).join("") || `<div class="empty">暂无显著流动性池</div>`;
 
   const smtText = r.smt.detected
     ? `<span class="tag smt">${r.smt.type === "bullish_smt" ? "看涨 SMT" : "看跌 SMT"}</span> 置信度 ${(r.smt.confidence * 100).toFixed(0)}% · ${r.smt.time ? fmtTime(r.smt.time) : ""}`
     : `未检测到背离`;
 
+  const rule = SIGNIFICANCE_RULE;
   const densityLine = state.density === "focus"
-    ? `<span>关键位模式：已折叠 <b>${hiddenTotal}</b> 个次要 / 远期标注（距现价 &gt; max(6×ATR, 2%) 或同段重复突破）</span><button type="button" data-density="all">显示全部</button>`
-    : `<span>完整模式：显示引擎原始全部标注（含远期 PD Array 与历史重复突破）</span><button type="button" data-density="focus">切回关键位</button>`;
+    ? `<span>显著位模式：按成交量 + 波动筛选，已忽略 <b>${hiddenTotal}</b> 个量小 / 波动小或显著度靠后的标注（保留门槛：综合反应分 ≥ ${rule.scoreMin}，或实体 ≥ ${rule.strongBodyAtr} ATR，或量 ≥ ${rule.spikeVol}× 且振幅 ≥ ${rule.spikeRangeAtr} ATR；每类按显著度取最靠前，不按远近）</span><button type="button" data-density="all">显示全部</button>`
+    : `<span>完整模式：显示引擎原始全部标注（不按成交量 / 波动过滤）</span><button type="button" data-density="focus">切回显著位</button>`;
 
   el.innerHTML = `
     <div class="density-line">${densityLine}</div>
@@ -688,7 +730,7 @@ function updateStatus(): void {
   const r = state.report;
   const selNow = selectKeyAnnotations(r, state.dataset.candles, state.density);
   const shown = selNow.pivots.length + selNow.breaks.length + selNow.obs.length + selNow.fvgs.length + selNow.pools.length;
-  statusEl.textContent = `已识别：${r.structure.breaks.length} 突破 · ${r.fvg.length} FVG · ${r.orderBlocks.length} OB · ${r.liquidity.pools.length} 流动性池 · 当前显示 ${shown} 个标注（${state.density === "focus" ? "关键位模式" : "完整模式"}）`;
+  statusEl.textContent = `已识别：${r.structure.breaks.length} 突破 · ${r.fvg.length} FVG · ${r.orderBlocks.length} OB · ${r.liquidity.pools.length} 流动性池 · 当前显示 ${shown} 个标注（${state.density === "focus" ? "显著位模式：量能+波动筛选" : "完整模式"}）`;
 }
 
 function setDensity(density: Density): void {
@@ -742,6 +784,7 @@ async function refresh(): Promise<void> {
       volumePrecision: 2,
     });
     chart!.setPeriod(tfToPeriod(state.timeframe));
+    addVolumePane();
 
     // 等一帧让图表完成首次布局，再叠加标注
     requestAnimationFrame(() => {
