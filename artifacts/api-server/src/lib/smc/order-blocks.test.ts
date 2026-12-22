@@ -188,7 +188,7 @@ async function run() {
     const ob = brkBulls[0];
     assert(ob.isBreaker === true, `isBreaker: ${ob.isBreaker}`);
     assert(ob.isMitigated === true, "breaker is mitigated first");
-    assert(ob.valid === true, "breaker OB is valid");
+    assert(ob.valid === false, "breaker OB is invalidated (no longer a valid OB)");
   }
 
   // ── 5. 置信度评分 ────────────────────────────────────────────────

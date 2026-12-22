@@ -1,0 +1,799 @@
+/**
+ * ICT / SMC 识别可视化（KLineChart）
+ *
+ * 浏览器端直接调用仓库中的 SMC 引擎（artifacts/api-server/src/lib/smc/report.ts）
+ * 对币安 USDT-M 永续 K 线做分析，并把每个 ICT 概念标注到 K 线图上：
+ *   - 摆动点 HH / HL / LH / LL
+ *   - BOS / CHoCH（收盘确认，无未来函数）
+ *   - 订单块 Order Blocks
+ *   - 公允价值缺口 FVG
+ *   - 流动性池 BSL / SSL / EQH / EQL
+ *   - SMT 背离
+ */
+import { init, registerOverlay } from "klinecharts";
+import { buildReport } from "../../artifacts/api-server/src/lib/smc/report.js";
+import type { Candle, SmcReport } from "../../artifacts/api-server/src/lib/smc/types.js";
+
+// ── 颜色（红涨绿跌） ──────────────────────────────────────────────────────────
+const C = {
+  bg: "#0b1118",
+  up: "#f6465d",
+  down: "#0ecb81",
+  text: "#d7e0ea",
+  muted: "#7d8b9d",
+  grid: "#16202c",
+  bos: "#f0b90b",
+  choch: "#c084fc",
+  obBull: "#f6465d",
+  obBear: "#0ecb81",
+  fvgBull: "#f0b90b",
+  fvgBear: "#60a5fa",
+  liquidityBsl: "#f6465d",
+  liquiditySsl: "#0ecb81",
+  eq: "#facc15",
+  smt: "#22d3ee",
+  swingHigh: "#fb923c",
+  swingLow: "#38bdf8",
+};
+
+const FONT = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+
+// ── 自定义 Overlay：区域矩形（OB / FVG） ─────────────────────────────────────
+registerOverlay({
+  name: "smcZone",
+  totalStep: 3,
+  needDefaultPointFigure: false,
+  needDefaultXAxisFigure: false,
+  needDefaultYAxisFigure: false,
+  createPointFigures: ({ coordinates, bounding, overlay }: any) => {
+    const data = (overlay.extendData ?? {}) as {
+      label?: string;
+      color?: string;
+      borderColor?: string;
+      textColor?: string;
+      extendRight?: boolean;
+      dashed?: boolean;
+    };
+    if (!coordinates || coordinates.length < 2) return [];
+    const c0 = coordinates[0];
+    const c1 = coordinates[1];
+    const x1 = c0.x;
+    const x2 = data.extendRight ? bounding.width : c1.x;
+    const y1 = c0.y;
+    const y2 = c1.y;
+    const figures: any[] = [
+      {
+        type: "rect",
+        attrs: {
+          x: Math.min(x1, x2),
+          y: Math.min(y1, y2),
+          width: Math.max(2, Math.abs(x2 - x1)),
+          height: Math.max(1, Math.abs(y2 - y1)),
+        },
+        styles: {
+          style: "stroke_fill",
+          color: data.color ?? "rgba(240,185,11,0.10)",
+          borderColor: data.borderColor ?? "#f0b90b",
+          borderSize: 1,
+          borderStyle: data.dashed ? "dashed" : "solid",
+          borderDashedValue: [3, 3],
+        },
+        ignoreEvent: true,
+      },
+    ];
+    if (data.label) {
+      figures.push({
+        type: "text",
+        attrs: {
+          x: Math.min(x1, x2) + 4,
+          y: Math.min(y1, y2) + 3,
+          text: data.label,
+          align: "left",
+          baseline: "top",
+        },
+        styles: {
+          style: "fill",
+          color: data.textColor ?? data.borderColor ?? "#f0b90b",
+          size: 10,
+          family: FONT,
+          weight: "bold",
+          backgroundColor: "transparent",
+        },
+        ignoreEvent: true,
+      });
+    }
+    return figures;
+  },
+});
+
+// ── 自定义 Overlay：水平价位线（BOS/CHoCH 水平、流动性池） ────────────────────
+registerOverlay({
+  name: "smcLevel",
+  totalStep: 3,
+  needDefaultPointFigure: false,
+  needDefaultXAxisFigure: false,
+  needDefaultYAxisFigure: false,
+  createPointFigures: ({ coordinates, bounding, overlay }: any) => {
+    const data = (overlay.extendData ?? {}) as {
+      label?: string;
+      color?: string;
+      dashed?: boolean;
+      extendRight?: boolean;
+      labelAt?: "start" | "end";
+      above?: boolean;
+    };
+    if (!coordinates || coordinates.length < 1) return [];
+    const y = coordinates[0].y;
+    const x1 = coordinates[0].x;
+    const x2 = data.extendRight ? bounding.width : (coordinates[1]?.x ?? bounding.width);
+    const color = data.color ?? C.bos;
+    const figures: any[] = [
+      {
+        type: "line",
+        attrs: {
+          coordinates: [
+            { x: x1, y },
+            { x: Math.max(x2, x1 + 4), y },
+          ],
+        },
+        styles: {
+          style: data.dashed === false ? "solid" : "dashed",
+          color,
+          size: 1,
+          dashedValue: [4, 3],
+        },
+        ignoreEvent: true,
+      },
+    ];
+    if (data.label) {
+      const atEnd = data.labelAt === "end";
+      figures.push({
+        type: "text",
+        attrs: {
+          x: atEnd ? Math.max(x2, x1 + 4) + 4 : x1 + 4,
+          y: data.above === false ? y + 3 : y - 3,
+          text: data.label,
+          align: "left",
+          baseline: data.above === false ? "top" : "bottom",
+        },
+        styles: {
+          style: "fill",
+          color,
+          size: 10,
+          family: FONT,
+          weight: "bold",
+          backgroundColor: "rgba(11,17,24,0.78)",
+          paddingLeft: 3,
+          paddingRight: 3,
+          paddingTop: 1,
+          paddingBottom: 1,
+        },
+        ignoreEvent: true,
+      });
+    }
+    return figures;
+  },
+});
+
+// ── 自定义 Overlay：文字标签（摆动点、SMT、突破标记） ─────────────────────────
+registerOverlay({
+  name: "smcTag",
+  totalStep: 2,
+  needDefaultPointFigure: false,
+  needDefaultXAxisFigure: false,
+  needDefaultYAxisFigure: false,
+  createPointFigures: ({ coordinates, overlay }: any) => {
+    const data = (overlay.extendData ?? {}) as {
+      text?: string;
+      color?: string;
+      above?: boolean;
+      dy?: number;
+      bg?: string;
+      size?: number;
+    };
+    if (!coordinates || coordinates.length < 1 || !data.text) return [];
+    const c = coordinates[0];
+    const above = data.above !== false;
+    const dy = data.dy ?? 6;
+    return [
+      {
+        type: "text",
+        attrs: {
+          x: c.x,
+          y: above ? c.y - dy : c.y + dy,
+          text: data.text,
+          align: "center",
+          baseline: above ? "bottom" : "top",
+        },
+        styles: {
+          style: "fill",
+          color: data.color ?? C.text,
+          size: data.size ?? 10,
+          family: FONT,
+          weight: "bold",
+          backgroundColor: data.bg ?? "rgba(11,17,24,0.86)",
+          paddingLeft: 3,
+          paddingRight: 3,
+          paddingTop: 1,
+          paddingBottom: 1,
+          borderRadius: 2,
+        },
+        ignoreEvent: true,
+      },
+    ];
+  },
+});
+
+// ── 工具 ──────────────────────────────────────────────────────────────────────
+
+function fmtPrice(p: number): string {
+  if (!Number.isFinite(p)) return "-";
+  if (p >= 10000) return p.toLocaleString("en-US", { maximumFractionDigits: 1 });
+  if (p >= 100) return p.toFixed(2);
+  return p.toFixed(3);
+}
+
+function fmtTime(sec: number, withTime = true): string {
+  const d = new Date(sec * 1000);
+  const date = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+  if (!withTime) return date;
+  return `${date} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+}
+
+function tfToPeriod(tf: string): { type: any; span: number } {
+  const m = /^(\d+)([mhdw])$/.exec(tf);
+  if (!m) return { type: "hour", span: 4 };
+  const n = Number(m[1]);
+  if (m[2] === "m") return { type: "minute", span: n };
+  if (m[2] === "h") return { type: "hour", span: n };
+  if (m[2] === "d") return { type: "day", span: n };
+  return { type: "week", span: n };
+}
+
+interface DataSet {
+  symbol: string;
+  timeframe: string;
+  source: string;
+  candles: Candle[];
+  dailyCandles: Candle[];
+}
+
+interface LayerState {
+  swings: boolean;
+  breaks: boolean;
+  ob: boolean;
+  fvg: boolean;
+  liquidity: boolean;
+  smt: boolean;
+}
+
+const state: {
+  symbol: string;
+  timeframe: string;
+  layers: LayerState;
+  report: SmcReport | null;
+  dataset: DataSet | null;
+} = {
+  symbol: "BTCUSDT",
+  timeframe: "4h",
+  layers: { swings: true, breaks: true, ob: true, fvg: true, liquidity: true, smt: true },
+  report: null,
+  dataset: null,
+};
+
+let chart: ReturnType<typeof init> = null;
+const dataCache = new Map<string, DataSet>();
+
+async function loadDataset(symbol: string, tf: string): Promise<DataSet> {
+  const key = `${symbol}|${tf}`;
+  const cached = dataCache.get(key);
+  if (cached) return cached;
+  const res = await fetch(`./data/${symbol}-${tf}.json`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`无法加载数据 ${symbol}-${tf}.json（HTTP ${res.status}）`);
+  const json = (await res.json()) as DataSet;
+  dataCache.set(key, json);
+  return json;
+}
+
+// ── 图表初始化 ────────────────────────────────────────────────────────────────
+
+function createChart(): void {
+  if (chart) {
+    try { chart.removeOverlay(); } catch { /* ignore */ }
+  }
+  const container = document.getElementById("chart")!;
+  chart = init(container, {
+    locale: "zh-CN",
+    timezone: "UTC",
+    styles: {
+      grid: {
+        horizontal: { color: C.grid, size: 1, style: "solid", dashedValue: [2, 2] },
+        vertical: { color: "#101923", size: 1, style: "solid", dashedValue: [2, 2] },
+      } as any,
+      candle: {
+        bar: {
+          upColor: C.up,
+          downColor: C.down,
+          noChangeColor: "#8b98a9",
+          upBorderColor: C.up,
+          downBorderColor: C.down,
+          noChangeBorderColor: "#8b98a9",
+          upWickColor: C.up,
+          downWickColor: C.down,
+          noChangeWickColor: "#8b98a9",
+        },
+      } as any,
+      separator: { size: 1, color: C.grid } as any,
+      xAxis: {
+        axisLine: { color: C.grid },
+        tickText: { color: C.muted, size: 11, family: FONT },
+        tickLine: { color: C.grid },
+      } as any,
+      yAxis: {
+        axisLine: { color: C.grid },
+        tickText: { color: C.muted, size: 11, family: FONT },
+        tickLine: { color: C.grid },
+      } as any,
+      crosshair: {
+        horizontal: {
+          line: { color: "#4b5c70", style: "dashed", dashedValue: [3, 3], size: 1 },
+          text: { color: "#0b1118", backgroundColor: "#9fb0c3", size: 11, family: FONT, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2 },
+        },
+        vertical: {
+          line: { color: "#4b5c70", style: "dashed", dashedValue: [3, 3], size: 1 },
+          text: { color: "#0b1118", backgroundColor: "#9fb0c3", size: 11, family: FONT, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2 },
+        },
+      } as any,
+    },
+  });
+}
+
+// ── 标注绘制 ──────────────────────────────────────────────────────────────────
+
+function applyOverlays(): void {
+  if (!chart || !state.report || !state.dataset) return;
+  const report = state.report;
+  const candles = report.candles;
+  if (candles.length === 0) return;
+  const last = candles[candles.length - 1];
+  const layers = state.layers;
+  const overlays: any[] = [];
+
+  // 1) 摆动点 HH / HL / LH / LL
+  if (layers.swings) {
+    const recent = report.structure.pivots.slice(-28);
+    for (const p of recent) {
+      const isHigh = p.type === "HH" || p.type === "LH";
+      const color = isHigh ? C.swingHigh : C.swingLow;
+      const c = candles.find((x) => x.time === p.time);
+      overlays.push({
+        name: "smcTag",
+        points: [{ timestamp: p.time * 1000, value: isHigh ? (c?.high ?? p.price) : (c?.low ?? p.price) }],
+        extendData: {
+          text: `${p.type} ${fmtPrice(p.price)}`,
+          color,
+          above: isHigh,
+          dy: 8,
+          size: 10,
+        },
+        lock: true,
+        zLevel: 2,
+      });
+    }
+  }
+
+  // 2) BOS / CHoCH：从被突破的摆动点画水平线到突破 K 线，并标注
+  if (layers.breaks) {
+    for (const b of report.structure.breaks) {
+      const bullish = b.direction === "bullish";
+      const color = b.type === "BOS" ? C.bos : C.choch;
+      // 找被突破的摆动点作为起点
+      let startTime = b.time;
+      for (let i = report.structure.pivots.length - 1; i >= 0; i--) {
+        const p = report.structure.pivots[i];
+        if (p.index < b.index && Math.abs(p.price - b.price) < 1e-6) {
+          startTime = p.time;
+          break;
+        }
+      }
+      overlays.push({
+        name: "smcLevel",
+        points: [
+          { timestamp: startTime * 1000, value: b.price },
+          { timestamp: b.time * 1000, value: b.price },
+        ],
+        extendData: {
+          label: `${b.type} ${bullish ? "↑" : "↓"}`,
+          color,
+          dashed: false,
+          extendRight: false,
+          labelAt: "end",
+        },
+        lock: true,
+        zLevel: 3,
+      });
+      const bc = candles.find((x) => x.time === b.time);
+      if (bc) {
+        overlays.push({
+          name: "smcTag",
+          points: [{ timestamp: b.time * 1000, value: bullish ? bc.high : bc.low }],
+          extendData: {
+            text: `${b.type} ${bullish ? "看涨突破" : "看跌突破"}`,
+            color,
+            above: bullish,
+            dy: bullish ? 24 : 24,
+            size: 10,
+            bg: "rgba(11,17,24,0.92)",
+          },
+          lock: true,
+          zLevel: 4,
+        });
+      }
+    }
+  }
+
+  // 3) 订单块（仅绘制有效且未被缓解的）
+  if (layers.ob) {
+    const activeObs = report.orderBlocks.filter((ob) => ob.valid && !ob.isMitigated);
+    for (const ob of activeObs) {
+      const bullish = ob.type === "bullish";
+      const color = bullish ? C.obBull : C.obBear;
+      overlays.push({
+        name: "smcZone",
+        points: [
+          { timestamp: ob.time * 1000, value: ob.proximal },
+          { timestamp: last.time * 1000, value: ob.distal },
+        ],
+        extendData: {
+          label: `${bullish ? "看涨OB" : "看跌OB"} ${fmtPrice(ob.proximal)}`,
+          color: bullish ? "rgba(246,70,93,0.13)" : "rgba(14,203,129,0.13)",
+          borderColor: color,
+          textColor: color,
+          extendRight: true,
+        },
+        lock: true,
+        zLevel: 1,
+      });
+    }
+  }
+
+  // 4) FVG（未回补 ≥ 50% 的活跃缺口）
+  if (layers.fvg) {
+    const activeFvgs = report.fvg.filter((g) => g.fillFraction < 0.5);
+    for (const g of activeFvgs) {
+      const bullish = g.type === "bullish";
+      const color = bullish ? C.fvgBull : C.fvgBear;
+      overlays.push({
+        name: "smcZone",
+        points: [
+          { timestamp: g.time * 1000, value: g.top },
+          { timestamp: last.time * 1000, value: g.bottom },
+        ],
+        extendData: {
+          label: `${bullish ? "看涨FVG" : "看跌FVG"} ${Math.round(g.fillFraction * 100)}%`,
+          color: bullish ? "rgba(240,185,11,0.10)" : "rgba(96,165,250,0.10)",
+          borderColor: color,
+          textColor: color,
+          extendRight: true,
+          dashed: true,
+        },
+        lock: true,
+        zLevel: 1,
+      });
+    }
+  }
+
+  // 5) 流动性池（未取走的活跃池）
+  if (layers.liquidity) {
+    const activePools = report.liquidity.pools.filter((p) => !p.wasSwept).slice(0, 14);
+    for (const p of activePools) {
+      const isBsl = p.type === "BSL" || p.type === "EQH";
+      const isEq = p.type === "EQH" || p.type === "EQL";
+      const color = isEq ? C.eq : isBsl ? C.liquidityBsl : C.liquiditySsl;
+      overlays.push({
+        name: "smcLevel",
+        points: [
+          { timestamp: p.time * 1000, value: p.price },
+          { timestamp: last.time * 1000, value: p.price },
+        ],
+        extendData: {
+          label: `${p.type} ${fmtPrice(p.price)} · ${p.touches}触`,
+          color,
+          dashed: true,
+          extendRight: true,
+          labelAt: "end",
+          above: isBsl,
+        },
+        lock: true,
+        zLevel: 2,
+      });
+    }
+    // 最近的关键 BSL / SSL 额外加粗提示
+    for (const [label, pool] of [["最近BSL", report.liquidity.nearestBSL], ["最近SSL", report.liquidity.nearestSSL]] as const) {
+      if (!pool) continue;
+      const isBsl = label === "最近BSL";
+      overlays.push({
+        name: "smcTag",
+        points: [{ timestamp: last.time * 1000, value: pool.price }],
+        extendData: {
+          text: `${label} ${fmtPrice(pool.price)}`,
+          color: isBsl ? C.liquidityBsl : C.liquiditySsl,
+          above: isBsl,
+          dy: 14,
+          size: 10,
+        },
+        lock: true,
+        zLevel: 3,
+      });
+    }
+  }
+
+  // 6) SMT
+  if (layers.smt && report.smt.detected && report.smt.time) {
+    const c = candles.find((x) => x.time === report.smt.time);
+    if (c) {
+      const bullish = report.smt.type === "bullish_smt";
+      overlays.push({
+        name: "smcTag",
+        points: [{ timestamp: report.smt.time * 1000, value: bullish ? c.low : c.high }],
+        extendData: {
+          text: `SMT ${bullish ? "看涨背离" : "看跌背离"} ${(report.smt.confidence * 100).toFixed(0)}%`,
+          color: C.smt,
+          above: !bullish,
+          dy: 8,
+          size: 10,
+        },
+        lock: true,
+        zLevel: 3,
+      });
+    }
+  }
+
+  if (overlays.length > 0) {
+    try {
+      chart.createOverlay(overlays);
+    } catch (err) {
+      console.error("createOverlay failed", err);
+    }
+  }
+}
+
+// ── 侧边栏渲染 ────────────────────────────────────────────────────────────────
+
+function biasLabel(bias: string): string {
+  if (bias === "bullish") return "看涨";
+  if (bias === "bearish") return "看跌";
+  return "中性";
+}
+
+function phaseLabel(phase: string): string {
+  const map: Record<string, string> = {
+    expansion: "扩张 Expansion",
+    continuation: "延续 Continuation",
+    manipulation: "操纵 Manipulation",
+    distribution: "派发 Distribution",
+    accumulation: "吸筹 Accumulation",
+    unknown: "未知",
+  };
+  return map[phase] ?? phase;
+}
+
+function renderSidebar(): void {
+  const el = document.getElementById("sidebar-body");
+  const summary = document.getElementById("summary");
+  if (!el || !summary || !state.report || !state.dataset) return;
+  const r = state.report;
+  const ds = state.dataset;
+  const biasClass = r.structure.bias === "bullish" ? "bull" : r.structure.bias === "bearish" ? "bear" : "neutral";
+  const activeObs = r.orderBlocks.filter((o) => o.valid && !o.isMitigated);
+  const activeFvgs = r.fvg.filter((g) => g.fillFraction < 0.5);
+  const activePools = r.liquidity.pools.filter((p) => !p.wasSwept);
+  const pn = r.structure.pivots;
+  const counts = (t: string) => pn.filter((p) => p.type === t).length;
+
+  summary.innerHTML = `
+    <div class="sum-row">
+      <div class="sum-price">${fmtPrice(r.currentPrice)}<span class="unit">USDT</span></div>
+      <span class="badge ${biasClass}">${biasLabel(r.structure.bias)} · ${phaseLabel(r.structure.phase)}</span>
+    </div>
+    <div class="meta-line">
+      <span>${ds.symbol} · ${ds.timeframe.toUpperCase()}</span>
+      <span>置信度 ${(r.structure.confidence * 100).toFixed(0)}%</span>
+    </div>
+    <div class="meta-line">
+      <span>${fmtTime(r.candles[0].time)} → ${fmtTime(r.candles[r.candles.length - 1].time)} UTC</span>
+    </div>
+    <div class="meta-line dim">
+      <span>数据：币安 USDT-M 永续 · ${ds.source === "fapi" ? "fapi 实时" : "官方归档"}</span>
+    </div>
+    <div class="grid4">
+      <div class="stat"><b>${r.structure.breaks.length}</b><span>结构突破</span></div>
+      <div class="stat"><b>${activeObs.length}</b><span>活跃 OB</span></div>
+      <div class="stat"><b>${activeFvgs.length}</b><span>未回补 FVG</span></div>
+      <div class="stat"><b>${activePools.length}</b><span>活跃流动性</span></div>
+    </div>
+  `;
+
+  const breaksRows = r.structure.breaks.slice().reverse().map((b) => `
+    <div class="row" data-jump="${b.time}">
+      <span class="t">${fmtTime(b.time)}</span>
+      <span class="tag ${b.type === "BOS" ? "bos" : "choch"}">${b.type}</span>
+      <span class="dir ${b.direction === "bullish" ? "bull" : "bear"}">${b.direction === "bullish" ? "看涨" : "看跌"}</span>
+      <span class="p">${fmtPrice(b.price)}</span>
+    </div>`).join("") || `<div class="empty">暂无结构突破</div>`;
+
+  const obRows = activeObs.slice().sort((a, b) => b.time - a.time).map((o) => `
+    <div class="row" data-jump="${o.time}">
+      <span class="tag ${o.type === "bullish" ? "ob-bull" : "ob-bear"}">${o.type === "bullish" ? "看涨OB" : "看跌OB"}</span>
+      <span class="p">${fmtPrice(o.proximal)}</span>
+      <span class="dim">→ ${fmtPrice(o.distal)}</span>
+      <span class="conf">${(o.confidence * 100).toFixed(0)}%</span>
+    </div>`).join("") || `<div class="empty">暂无活跃订单块</div>`;
+
+  const fvgRows = activeFvgs.slice().reverse().map((g) => `
+    <div class="row" data-jump="${g.time}">
+      <span class="tag ${g.type === "bullish" ? "fvg-bull" : "fvg-bear"}">${g.type === "bullish" ? "看涨FVG" : "看跌FVG"}</span>
+      <span class="p">${fmtPrice(g.bottom)} – ${fmtPrice(g.top)}</span>
+      <span class="dim">回补 ${Math.round(g.fillFraction * 100)}%</span>
+    </div>`).join("") || `<div class="empty">暂无未回补 FVG</div>`;
+
+  const poolRows = activePools.slice(0, 8).map((p) => `
+    <div class="row" data-jump="${p.time}">
+      <span class="tag ${p.type === "BSL" ? "liq-bsl" : p.type === "SSL" ? "liq-ssl" : "liq-eq"}">${p.type}</span>
+      <span class="p">${fmtPrice(p.price)}</span>
+      <span class="dim">${p.touches} 触 · 扫荡概率 ${(p.probabilityOfSweep * 100).toFixed(0)}%</span>
+    </div>`).join("") || `<div class="empty">暂无活跃流动性池</div>`;
+
+  const smtText = r.smt.detected
+    ? `<span class="tag smt">${r.smt.type === "bullish_smt" ? "看涨 SMT" : "看跌 SMT"}</span> 置信度 ${(r.smt.confidence * 100).toFixed(0)}% · ${r.smt.time ? fmtTime(r.smt.time) : ""}`
+    : `未检测到背离`;
+
+  el.innerHTML = `
+    <details open>
+      <summary>结构突破 BOS / CHoCH <em>${r.structure.breaks.length}</em></summary>
+      <div class="rows">${breaksRows}</div>
+    </details>
+    <details open>
+      <summary>活跃订单块 OB <em>${activeObs.length}</em></summary>
+      <div class="rows">${obRows}</div>
+    </details>
+    <details open>
+      <summary>未回补 FVG <em>${activeFvgs.length}</em></summary>
+      <div class="rows">${fvgRows}</div>
+    </details>
+    <details>
+      <summary>活跃流动性池 BSL/SSL/EQH/EQL <em>${activePools.length}</em></summary>
+      <div class="rows">${poolRows}</div>
+    </details>
+    <details>
+      <summary>摆动点统计 <em>${pn.length}</em></summary>
+      <div class="swing-stats">
+        <span>HH ${counts("HH")}</span><span>HL ${counts("HL")}</span><span>LH ${counts("LH")}</span><span>LL ${counts("LL")}</span>
+      </div>
+    </details>
+    <details>
+      <summary>SMT 背离</summary>
+      <div class="smt-line">${smtText}</div>
+    </details>
+    <details>
+      <summary>日线偏好 / PD 阵列</summary>
+      <div class="smt-line">日线偏好：<b>${biasLabel(r.dailyBias.bias)}</b>（强度 ${r.dailyBias.strength}） · PD：<b>${r.pdArray.currentBias}</b></div>
+    </details>
+    <details>
+      <summary>市场叙事</summary>
+      <div class="narrative">${r.narrative}</div>
+    </details>
+  `;
+
+  el.querySelectorAll<HTMLElement>("[data-jump]").forEach((node) => {
+    node.addEventListener("click", () => {
+      const t = Number(node.dataset.jump);
+      if (t && chart) {
+        try { chart.scrollToTimestamp(t * 1000, 300); } catch { /* ignore */ }
+      }
+    });
+  });
+}
+
+// ── 主加载流程 ────────────────────────────────────────────────────────────────
+
+async function refresh(): Promise<void> {
+  const statusEl = document.getElementById("status");
+  try {
+    if (statusEl) statusEl.textContent = "加载数据中…";
+    const cur = await loadDataset(state.symbol, state.timeframe);
+    const otherSymbol = state.symbol === "BTCUSDT" ? "ETHUSDT" : "BTCUSDT";
+    const other = await loadDataset(otherSymbol, state.timeframe);
+
+    const report = buildReport(cur.candles, state.symbol, "crypto", state.timeframe, {
+      dailyCandles: cur.dailyCandles,
+      correlatedCandles: other.candles,
+      primarySymbol: state.symbol,
+      correlatedSymbol: other.symbol,
+      market: "crypto",
+    });
+    state.report = report;
+    state.dataset = cur;
+
+    createChart();
+    const klines = cur.candles.map((c) => ({
+      timestamp: c.time * 1000,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close,
+      volume: c.volume,
+    }));
+    chart!.setDataLoader({
+      getBars: ({ callback }: any) => {
+        callback(klines, false);
+      },
+    });
+    chart!.setSymbol({
+      ticker: state.symbol,
+      pricePrecision: state.symbol === "BTCUSDT" ? 1 : 2,
+      volumePrecision: 2,
+    });
+    chart!.setPeriod(tfToPeriod(state.timeframe));
+
+    // 等一帧让图表完成首次布局，再叠加标注
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        try {
+          applyOverlays();
+          try { chart?.setBarSpace(3.6); } catch { /* ignore */ }
+          chart?.scrollToRealTime(0);
+        } catch (err) {
+          console.error(err);
+        }
+      });
+    });
+
+    renderSidebar();
+    if (statusEl) statusEl.textContent = `已识别：${report.structure.breaks.length} 处结构突破 · ${report.fvg.length} 个 FVG · ${report.orderBlocks.length} 个 OB · ${report.liquidity.pools.length} 个流动性池`;
+  } catch (err) {
+    console.error(err);
+    if (statusEl) statusEl.textContent = `加载失败：${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
+// ── 控件绑定 ──────────────────────────────────────────────────────────────────
+
+function bindControls(): void {
+  document.querySelectorAll<HTMLButtonElement>("[data-symbol]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.symbol = btn.dataset.symbol!;
+      document.querySelectorAll("[data-symbol]").forEach((b) => b.classList.toggle("active", b === btn));
+      void refresh();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-tf]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.timeframe = btn.dataset.tf!;
+      document.querySelectorAll("[data-tf]").forEach((b) => b.classList.toggle("active", b === btn));
+      void refresh();
+    });
+  });
+
+  document.querySelectorAll<HTMLInputElement>("[data-layer]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const key = input.dataset.layer as keyof LayerState;
+      state.layers[key] = input.checked;
+      if (chart) {
+        try { chart.removeOverlay(); } catch { /* ignore */ }
+        applyOverlays();
+      }
+    });
+  });
+}
+
+// 初始化
+bindControls();
+void refresh();
+
+// 调试句柄（便于在控制台/自动化截图里检查图表与识别结果）
+(window as any).__smc = {
+  getChart: () => chart,
+  state,
+};

@@ -15,9 +15,8 @@ function calcATR(candles: Candle[], period: number): number[] {
 
 /**
  * ICT 摆动点检测 —— 只看结构，不按 K 线颜色过滤。
- * 高点和低点完全由相对相邻 K 线的价格位置决定。
- * 要求摆动高点必须是阳线、摆动低点必须是阴线是错误的，
- * 会抑制掉大量有效的 ICT 摆动点。
+ * 高点/低点完全由相对相邻 K 线的价格位置决定（±lookback 窗口内极值，
+ * 带 0.5 ATR 的噪声容差以过滤微小毛刺）。
  */
 function findPivots(
   candles: Candle[],
@@ -33,16 +32,15 @@ function findPivots(
     const noise = atr[i] * 0.5;
 
     let isHigh = true;
-    let isLow  = true;
+    let isLow = true;
     for (let j = i - lookback; j <= i + lookback; j++) {
       if (j === i) continue;
       if (candles[j].high >= c.high - noise) isHigh = false;
-      if (candles[j].low  <= c.low  + noise) isLow  = false;
+      if (candles[j].low <= c.low + noise) isLow = false;
     }
 
-    // ICT：摆动点只取决于价格结构，与 K 线颜色无关
     if (isHigh) highs.push(i);
-    if (isLow)  lows.push(i);
+    if (isLow) lows.push(i);
   }
 
   return { highs, lows };
@@ -50,11 +48,11 @@ function findPivots(
 
 /**
  * 根据近期 BOS/CHoCH 形态推断当前 ICT 市场阶段。
- *   Expansion（扩张）      —— 沿偏好方向连续出现 BOS
- *   Continuation（延续）   —— CHoCH 之后沿偏好方向出现 BOS
- *   Manipulation（操纵）   —— 逆先前偏好的 CHoCH（猎杀止损 / 抓取流动性）
- *   Distribution（派发）   —— 看涨结构之后的看跌 CHoCH
- *   Accumulation（吸筹）   —— 无明确突破或方向交替（震荡）
+ *   Expansion（扩张）      —— 连续同向 BOS
+ *   Continuation（延续）   —— CHoCH 之后沿新方向出现 BOS
+ *   Manipulation（操纵）   —— 看涨 CHoCH（空头趋势后的向上结构反转）
+ *   Distribution（派发）   —— 看跌 CHoCH（多头趋势后的向下结构反转）
+ *   Accumulation（吸筹）   —— 尚未出现任何结构突破
  */
 function detectPhase(
   breaks: StructureBreak[],
@@ -63,36 +61,26 @@ function detectPhase(
   if (breaks.length === 0) return "accumulation";
 
   const recent = breaks.slice(-5);
-  const last   = recent[recent.length - 1];
-  const prev   = recent[recent.length - 2];
+  const last = recent[recent.length - 1];
+  const prev = recent[recent.length - 2];
 
-  // 与当前偏好同向出现两次及以上 BOS → 扩张
-  const bosSameDir = recent.filter(b => b.type === "BOS" && b.direction === bias);
-  if (bosSameDir.length >= 2) return "expansion";
+  if (last.type === "CHoCH") {
+    return last.direction === "bullish" ? "manipulation" : "distribution";
+  }
 
-  // CHoCH 之后紧接同向 BOS → 确认延续
-  if (prev?.type === "CHoCH" && last?.type === "BOS" && last.direction === bias) {
+  // CHoCH 之后沿新方向出现 BOS → 延续确认
+  if (prev?.type === "CHoCH" && prev.direction === last.direction) {
     return "continuation";
   }
 
-  // 最后一个 CHoCH —— 决定反转类型
-  if (last.type === "CHoCH") {
-    if (last.direction === "bullish") return "manipulation";   // bullish sweep of lows then reversal up
-    if (last.direction === "bearish") return "distribution";   // bearish sweep of highs then roll over
-  }
+  const sameDirBos = recent.filter((b) => b.type === "BOS" && b.direction === bias);
+  if (sameDirBos.length >= 2) return "expansion";
 
-  // BOS 方向混杂 → 吸筹 / 震荡
-  const hasMixed =
-    recent.some(b => b.direction === "bullish") &&
-    recent.some(b => b.direction === "bearish");
-  if (hasMixed) return "accumulation";
-
-  if (bias !== "neutral" && recent.some(b => b.direction === bias)) return "continuation";
+  if (last.type === "BOS") return "continuation";
 
   return "unknown";
 }
 
-/** 根据结构要素构建一句可读的叙事。 */
 function buildNarrative(
   phase: string,
   bias: string,
@@ -104,7 +92,7 @@ function buildNarrative(
   const phaseLines: Record<string, string> = {
     expansion:    `${bias === "bullish" ? "Bullish" : "Bearish"} expansion in progress.`,
     continuation: `${bias === "bullish" ? "Bullish" : "Bearish"} continuation confirmed.`,
-    manipulation: "Manipulation sweep detected — potential reversal setup.",
+    manipulation: "Manipulation sweep detected — potential bullish reversal setup.",
     distribution: "Distribution phase underway — watch for bearish reversal.",
     accumulation: "Price consolidating inside accumulation range.",
     unknown:      "Structure unclear — wait for confirmation.",
@@ -117,10 +105,10 @@ function buildNarrative(
   }
 
   const recent = pivots.slice(-6);
-  const hh = recent.filter(p => p.type === "HH").length;
-  const hl = recent.filter(p => p.type === "HL").length;
-  const ll = recent.filter(p => p.type === "LL").length;
-  const lh = recent.filter(p => p.type === "LH").length;
+  const hh = recent.filter((p) => p.type === "HH").length;
+  const hl = recent.filter((p) => p.type === "HL").length;
+  const ll = recent.filter((p) => p.type === "LL").length;
+  const lh = recent.filter((p) => p.type === "LH").length;
 
   if (hh >= 2 && hl >= 1)      parts.push("HH–HL sequence intact.");
   else if (ll >= 2 && lh >= 1) parts.push("LL–LH sequence intact.");
@@ -129,7 +117,6 @@ function buildNarrative(
   return parts.join(" ");
 }
 
-/** 解释方向偏好与置信度的证据要点。 */
 function buildEvidence(
   bias: string,
   phase: string,
@@ -144,7 +131,7 @@ function buildEvidence(
 
   const lastBreak = breaks[breaks.length - 1];
   if (lastBreak) {
-    ev.push(`✓ ${lastBreak.type} ${lastBreak.direction}`);
+    ev.push(`✓ ${lastBreak.type} ${lastBreak.direction} (close-confirmed)`);
   }
 
   const phaseEv: Record<string, string> = {
@@ -162,6 +149,17 @@ function buildEvidence(
   return ev;
 }
 
+/**
+ * 标准 ICT/SMC 市场结构：
+ *
+ * 1. 摆动点（swing high / low）在枢轴 K 线之后 lookback 根 K 线才能确认。
+ * 2. 摆动高点相对「上一个摆动高点」标记 HH/LH；摆动低点相对「上一个摆动低点」标记 LL/HL。
+ * 3. 只有当某根 K 线**收盘价**越过当前未被破坏的摆动高点/低点时，才确认结构突破：
+ *      - 顺势突破 → BOS（趋势延续）
+ *      - 逆势突破 → CHoCH（趋势反转 / 性格改变）
+ *    突破事件的时间戳与索引落在「确认突破的那根收盘 K 线」上，枢轴形成时不可提前预知，
+ *    因此不存在未来函数（不重绘）。
+ */
 export function analyzeStructure(candles: Candle[], timeframe = "4h"): StructureResult {
   const pivotLookback = SMC_CONFIG.pivotLookbackPerTf[timeframe] ?? SMC_CONFIG.pivotLookback;
   const atrPeriod     = SMC_CONFIG.atrPeriodPerTf[timeframe]     ?? SMC_CONFIG.atrPeriod;
@@ -169,98 +167,132 @@ export function analyzeStructure(candles: Candle[], timeframe = "4h"): Structure
   const atr = calcATR(candles, atrPeriod);
   const { highs, lows } = findPivots(candles, atr, pivotLookback);
 
+  const n = candles.length;
+
+  interface PivotEvent {
+    idx: number;
+    confirmIdx: number;
+    kind: "high" | "low";
+    price: number;
+  }
+
+  const events: PivotEvent[] = [
+    ...highs.map((idx) => ({
+      idx,
+      confirmIdx: idx + pivotLookback,
+      kind: "high" as const,
+      price: candles[idx].high,
+    })),
+    ...lows.map((idx) => ({
+      idx,
+      confirmIdx: idx + pivotLookback,
+      kind: "low" as const,
+      price: candles[idx].low,
+    })),
+  ].sort((a, b) => a.confirmIdx - b.confirmIdx || a.idx - b.idx);
+
   const pivots: StructurePoint[] = [];
   const breaks: StructureBreak[] = [];
 
-  let lastHH: number | null = null;
-  let lastHL: number | null = null;
-  let lastLH: number | null = null;
-  let lastLL: number | null = null;
+  let lastSwingHighPrice: number | null = null;
+  let lastSwingLowPrice: number | null = null;
 
-  const allPivotIndices = [
-    ...highs.map(i => ({ i, isHigh: true  })),
-    ...lows.map( i => ({ i, isHigh: false })),
-  ].sort((a, b) => a.i - b.i);
+  interface RefLevel {
+    price: number;
+    index: number;
+    broken: boolean;
+  }
+  let activeHigh: RefLevel | null = null;
+  let activeLow: RefLevel | null = null;
 
-  for (const { i, isHigh } of allPivotIndices) {
-    const price     = isHigh ? candles[i].high : candles[i].low;
+  let trend: "bullish" | "bearish" | "neutral" = "neutral";
+  let evPtr = 0;
 
-    if (isHigh) {
-      if (lastHH === null || price > lastHH) {
-        pivots.push({ index: i, price, type: "HH", confirmed: true, time: candles[i].time });
-        // 看涨 BOS：HH 突破已知 LH 上方，确认看涨延续
-        if (lastLH !== null && price > lastLH) {
-          breaks.push({ index: i, price, type: "BOS", direction: "bullish", time: candles[i].time });
-        }
-        lastHH = price;
+  for (let i = 0; i < n; i++) {
+    // 1) 在本根 K 线收盘时，落对此前枢轴确认（枢轴右侧 lookback 根已全部走完）
+    while (evPtr < events.length && events[evPtr].confirmIdx <= i) {
+      const ev = events[evPtr++];
+      if (ev.kind === "high") {
+        const type: StructurePoint["type"] =
+          lastSwingHighPrice === null || ev.price > lastSwingHighPrice ? "HH" : "LH";
+        pivots.push({ index: ev.idx, price: ev.price, type, confirmed: true, time: candles[ev.idx].time });
+        lastSwingHighPrice = ev.price;
+        activeHigh = { price: ev.price, index: ev.idx, broken: false };
       } else {
-        pivots.push({ index: i, price, type: "LH", confirmed: true, time: candles[i].time });
-        // 看跌 CHoCH：在已知 HL 之后形成 LH —— 潜在趋势反转
-        if (lastHL !== null) {
-          breaks.push({ index: i, price, type: "CHoCH", direction: "bearish", time: candles[i].time });
-        }
-        lastLH = price;
+        const type: StructurePoint["type"] =
+          lastSwingLowPrice === null || ev.price < lastSwingLowPrice ? "LL" : "HL";
+        pivots.push({ index: ev.idx, price: ev.price, type, confirmed: true, time: candles[ev.idx].time });
+        lastSwingLowPrice = ev.price;
+        activeLow = { price: ev.price, index: ev.idx, broken: false };
       }
-    } else {
-      if (lastLL === null || price < lastLL) {
-        pivots.push({ index: i, price, type: "LL", confirmed: true, time: candles[i].time });
-        // 看跌 BOS：LL 跌破已知 HL 下方，确认看跌延续
-        if (lastHL !== null && price < lastHL) {
-          breaks.push({ index: i, price, type: "BOS", direction: "bearish", time: candles[i].time });
-        }
-        lastLL = price;
-      } else {
-        pivots.push({ index: i, price, type: "HL", confirmed: true, time: candles[i].time });
-        // 看涨 CHoCH：在已知 LH 之后形成 HL —— 潜在趋势反转
-        if (lastLH !== null) {
-          breaks.push({ index: i, price, type: "CHoCH", direction: "bullish", time: candles[i].time });
-        }
-        lastHL = price;
-      }
+    }
+
+    // 2) 用本根 K 线的收盘价检查结构突破
+    const close = candles[i].close;
+
+    if (activeHigh && !activeHigh.broken && close > activeHigh.price) {
+      const type: StructureBreak["type"] = trend === "bearish" ? "CHoCH" : "BOS";
+      breaks.push({
+        index: i,
+        price: activeHigh.price,
+        type,
+        direction: "bullish",
+        time: candles[i].time,
+      });
+      activeHigh.broken = true;
+      trend = "bullish";
+    } else if (activeLow && !activeLow.broken && close < activeLow.price) {
+      const type: StructureBreak["type"] = trend === "bullish" ? "CHoCH" : "BOS";
+      breaks.push({
+        index: i,
+        price: activeLow.price,
+        type,
+        direction: "bearish",
+        time: candles[i].time,
+      });
+      activeLow.broken = true;
+      trend = "bearish";
     }
   }
 
-  // ── 通过加权近期度推导偏好 ────────────────────────────────────────────────
+  // ── 偏好与置信度 ──────────────────────────────────────────────────────────
   const recentPivots = pivots.slice(-12);
-  const bullishPivots = recentPivots.filter(p => p.type === "HH" || p.type === "HL");
-  const bearishPivots = recentPivots.filter(p => p.type === "LH" || p.type === "LL");
+  const bullishPivots = recentPivots.filter((p) => p.type === "HH" || p.type === "HL");
+  const bearishPivots = recentPivots.filter((p) => p.type === "LH" || p.type === "LL");
+  const totalPivots = bullishPivots.length + bearishPivots.length;
 
-  const totalBars = candles.length;
-  const weightedBullish = bullishPivots.reduce((acc, p) => acc + (0.5 + 0.5 * (p.index / totalBars)), 0);
-  const weightedBearish = bearishPivots.reduce((acc, p) => acc + (0.5 + 0.5 * (p.index / totalBars)), 0);
-  const totalWeight = weightedBullish + weightedBearish;
+  let bias: "bullish" | "bearish" | "neutral" = "neutral";
+  if (breaks.length > 0) {
+    bias = breaks[breaks.length - 1].direction;
+  } else if (totalPivots > 0) {
+    if (bullishPivots.length / totalPivots > 0.65) bias = "bullish";
+    else if (bullishPivots.length / totalPivots < 0.35) bias = "bearish";
+  }
 
-  let trend: "bullish" | "bearish" | "ranging" = "ranging";
-  let bias:  "bullish" | "bearish" | "neutral"  = "neutral";
+  const resultTrend: "bullish" | "bearish" | "ranging" =
+    bias === "neutral" ? "ranging" : bias;
+
   let confidence = 0.5;
-
-  if (totalWeight > 0) {
-    const bullishRatio = weightedBullish / totalWeight;
-    if (bullishRatio > 0.65) {
-      trend = "bullish"; bias = "bullish"; confidence = Math.min(0.95, bullishRatio);
-    } else if (bullishRatio < 0.35) {
-      trend = "bearish"; bias = "bearish"; confidence = Math.min(0.95, 1 - bullishRatio);
-    } else {
-      trend = "ranging"; bias = "neutral"; confidence = 1 - Math.abs(bullishRatio - 0.5) * 4;
-    }
+  if (totalPivots > 0 && bias !== "neutral") {
+    const aligned = bias === "bullish" ? bullishPivots.length : bearishPivots.length;
+    const alignment = aligned / totalPivots; // 0..1
+    const lastDir = bias;
+    const sameDirBreaks = breaks.filter((b) => b.direction === lastDir).length;
+    confidence = Math.min(0.95, Math.max(0.5, 0.5 + (alignment - 0.5) * 0.6 + Math.min(2, sameDirBreaks >= 2 ? 1 : 0) * 0.05));
+  } else if (totalPivots > 0) {
+    confidence = Math.max(0.3, 0.65 - Math.abs(bullishPivots.length / totalPivots - 0.5) * 0.5);
   }
 
-  // 最近一次结构突破覆盖偏好（最后的 BOS/CHoCH 才是事实依据）
-  const lastBreaks = breaks.slice(-3);
-  if (lastBreaks.length > 0) {
-    bias = lastBreaks[lastBreaks.length - 1].direction;
-  }
-
-  const phase    = detectPhase(breaks, bias);
+  const phase = detectPhase(breaks, bias);
   const narrative = buildNarrative(phase, bias, breaks, pivots);
-  const evidence  = buildEvidence(bias, phase, breaks, confidence);
+  const evidence = buildEvidence(bias, phase, breaks, confidence);
 
   return {
-    trend,
+    trend: resultTrend,
     bias,
     confidence,
-    pivots:  pivots.slice(-50),
-    breaks:  breaks.slice(-20),
+    pivots: pivots.slice(-50),
+    breaks: breaks.slice(-20),
     phase,
     narrative,
     evidence,

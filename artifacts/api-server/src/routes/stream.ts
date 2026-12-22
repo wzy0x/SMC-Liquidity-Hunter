@@ -31,7 +31,7 @@ router.get("/stream/status", (_req: Request, res: Response): void => {
     clientList: sseManager.getStatus(),
     candles: candleStore.getStatus(),
     activeSymbols: candleStore.getActiveSymbols(),
-    endpoint: "Binance US → Binance global (auto-fallback)",
+    endpoint: "Binance USDT-M 永续 fstream.binance.com（不可达时回退官方归档 data.binance.vision）",
   });
 });
 

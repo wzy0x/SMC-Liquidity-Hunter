@@ -1,0 +1,1114 @@
+{
+  "generatedAt": "2026-12-22T12:20:45.218Z",
+  "results": [
+    {
+      "symbol": "BTCUSDT",
+      "timeframe": "4h",
+      "source": "archive",
+      "dataFrom": "2026-09-29 16:00",
+      "dataTo": "2026-12-21 20:00",
+      "candleCount": 500,
+      "currentPrice": 45026.7,
+      "bias": "bearish",
+      "trend": "bearish",
+      "phase": "expansion",
+      "fvg": {
+        "candles": 500,
+        "windowBars": 200,
+        "geometricGapsInWindow": 33,
+        "displacementGapsInWindow": 11,
+        "engineDetectedInWindow": 11,
+        "matchedGeometric": 11,
+        "precisionPct": 100,
+        "recallVsGeometricPct": 33.3,
+        "recallVsDisplacementPct": 100,
+        "boundMismatches": 0,
+        "fillTrackingMismatches": 0,
+        "fullFillStillListed": 22,
+        "oldFilledListed": 22
+      },
+      "structure": {
+        "pivots": 10,
+        "breaks": 5,
+        "bos": 4,
+        "choch": 1,
+        "lookaheadTimestamps": 0,
+        "closeBeyondPriorSwing": 5,
+        "closeBeyondRatePct": 100,
+        "labelConsistentWithTrend": 5,
+        "labelConsistencyPct": 100,
+        "samePriceAsPivot": 0,
+        "breaksDetail": [
+          {
+            "time": "2026-10-02 04:00",
+            "type": "BOS",
+            "direction": "bullish",
+            "price": 85632.7,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-10-15 00:00",
+            "type": "CHoCH",
+            "direction": "bearish",
+            "price": 80985,
+            "prevTrend": "bullish",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-11-06 04:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 75690.2,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-11-20 04:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 61956.3,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-11-30 16:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 58200.1,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          }
+        ]
+      },
+      "orderBlocks": {
+        "total": 20,
+        "oppositeColorValid": 20,
+        "rangeSane": 20,
+        "mitigatedMatch": 16,
+        "breakerMatch": 18,
+        "duplicates": 0,
+        "breakerMarkedValid": 0,
+        "hasFvgGeometricMatch": 20,
+        "staleMitigatedListed": 0,
+        "replayMismatches": [
+          {
+            "time": "2026-11-13 16:00",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-11-14 08:00",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-11-20 00:00",
+            "type": "bearish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-11-26 20:00",
+            "type": "bullish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-02 16:00",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-03 00:00",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          }
+        ]
+      },
+      "liquidity": {
+        "pools": 18,
+        "engineSwept": 8,
+        "sweptByCloseOnly": 2,
+        "trueWickSweepsEngineMissed": 0,
+        "nearestBslCorrect": true,
+        "nearestSslCorrect": true,
+        "eqhOrEqlEmitted": 2,
+        "engineNearestBSL": 47470.6,
+        "engineNearestSSL": 42488.8
+      },
+      "smt": {
+        "detected": true,
+        "type": "bullish_smt",
+        "reportedTime": "2026-12-11 12:00",
+        "timeAligned": true,
+        "primarySeriesLength": 500,
+        "correlatedSeriesLength": 500,
+        "verifiedByTimestampAlignment": true,
+        "note": "主品种创新低=true，关联品种同步创新低=false"
+      },
+      "dailyBias": {
+        "bias": "bearish",
+        "strength": 0.2,
+        "consecutiveDays": 47
+      }
+    },
+    {
+      "symbol": "ETHUSDT",
+      "timeframe": "4h",
+      "source": "archive",
+      "dataFrom": "2026-09-29 16:00",
+      "dataTo": "2026-12-21 20:00",
+      "candleCount": 500,
+      "currentPrice": 1486.66,
+      "bias": "bearish",
+      "trend": "bearish",
+      "phase": "expansion",
+      "fvg": {
+        "candles": 500,
+        "windowBars": 200,
+        "geometricGapsInWindow": 36,
+        "displacementGapsInWindow": 12,
+        "engineDetectedInWindow": 12,
+        "matchedGeometric": 12,
+        "precisionPct": 100,
+        "recallVsGeometricPct": 33.3,
+        "recallVsDisplacementPct": 100,
+        "boundMismatches": 0,
+        "fillTrackingMismatches": 1,
+        "fullFillStillListed": 24,
+        "oldFilledListed": 25
+      },
+      "structure": {
+        "pivots": 10,
+        "breaks": 5,
+        "bos": 5,
+        "choch": 0,
+        "lookaheadTimestamps": 0,
+        "closeBeyondPriorSwing": 5,
+        "closeBeyondRatePct": 100,
+        "labelConsistentWithTrend": 5,
+        "labelConsistencyPct": 100,
+        "samePriceAsPivot": 0,
+        "breaksDetail": [
+          {
+            "time": "2026-10-15 00:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 2407,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-11-08 20:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 2225.01,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-11-10 12:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 2050.32,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-03 04:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 1601.72,
+            "prevTrend": "bearish",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-04 20:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 1478.04,
+            "prevTrend": "bearish",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          }
+        ]
+      },
+      "orderBlocks": {
+        "total": 20,
+        "oppositeColorValid": 20,
+        "rangeSane": 20,
+        "mitigatedMatch": 17,
+        "breakerMatch": 17,
+        "duplicates": 0,
+        "breakerMarkedValid": 0,
+        "hasFvgGeometricMatch": 19,
+        "staleMitigatedListed": 0,
+        "replayMismatches": [
+          {
+            "time": "2026-11-14 08:00",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-11-26 20:00",
+            "type": "bullish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-11-27 04:00",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-11-30 16:00",
+            "type": "bullish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-02 20:00",
+            "type": "bullish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-18 00:00",
+            "type": "bullish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          }
+        ]
+      },
+      "liquidity": {
+        "pools": 19,
+        "engineSwept": 10,
+        "sweptByCloseOnly": 1,
+        "trueWickSweepsEngineMissed": 0,
+        "nearestBslCorrect": true,
+        "nearestSslCorrect": true,
+        "eqhOrEqlEmitted": 1,
+        "engineNearestBSL": 1589.99,
+        "engineNearestSSL": 1303.73
+      },
+      "smt": {
+        "detected": true,
+        "type": "bearish_smt",
+        "reportedTime": "2026-12-17 16:00",
+        "timeAligned": true,
+        "primarySeriesLength": 500,
+        "correlatedSeriesLength": 500,
+        "verifiedByTimestampAlignment": true,
+        "note": "主品种创新高=true，关联品种同步创新高=false"
+      },
+      "dailyBias": {
+        "bias": "bullish",
+        "strength": 0.2,
+        "consecutiveDays": 4
+      }
+    },
+    {
+      "symbol": "BTCUSDT",
+      "timeframe": "1h",
+      "source": "archive",
+      "dataFrom": "2026-12-01 04:00",
+      "dataTo": "2026-12-21 23:00",
+      "candleCount": 500,
+      "currentPrice": 45026.7,
+      "bias": "bearish",
+      "trend": "bearish",
+      "phase": "expansion",
+      "fvg": {
+        "candles": 500,
+        "windowBars": 200,
+        "geometricGapsInWindow": 45,
+        "displacementGapsInWindow": 14,
+        "engineDetectedInWindow": 14,
+        "matchedGeometric": 14,
+        "precisionPct": 100,
+        "recallVsGeometricPct": 31.1,
+        "recallVsDisplacementPct": 100,
+        "boundMismatches": 0,
+        "fillTrackingMismatches": 0,
+        "fullFillStillListed": 28,
+        "oldFilledListed": 29
+      },
+      "structure": {
+        "pivots": 6,
+        "breaks": 4,
+        "bos": 4,
+        "choch": 0,
+        "lookaheadTimestamps": 0,
+        "closeBeyondPriorSwing": 4,
+        "closeBeyondRatePct": 100,
+        "labelConsistentWithTrend": 4,
+        "labelConsistencyPct": 100,
+        "samePriceAsPivot": 0,
+        "breaksDetail": [
+          {
+            "time": "2026-12-04 07:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 50818.9,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-05 12:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 41689.5,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-14 01:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 47380,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-21 02:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 45866.2,
+            "prevTrend": "bearish",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          }
+        ]
+      },
+      "orderBlocks": {
+        "total": 20,
+        "oppositeColorValid": 20,
+        "rangeSane": 20,
+        "mitigatedMatch": 18,
+        "breakerMatch": 16,
+        "duplicates": 0,
+        "breakerMarkedValid": 0,
+        "hasFvgGeometricMatch": 20,
+        "staleMitigatedListed": 0,
+        "replayMismatches": [
+          {
+            "time": "2026-12-12 18:00",
+            "type": "bullish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-13 07:00",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-13 06:00",
+            "type": "bullish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-14 19:00",
+            "type": "bearish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-16 17:00",
+            "type": "bullish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-20 10:00",
+            "type": "bullish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          }
+        ]
+      },
+      "liquidity": {
+        "pools": 13,
+        "engineSwept": 5,
+        "sweptByCloseOnly": 0,
+        "trueWickSweepsEngineMissed": 0,
+        "nearestBslCorrect": true,
+        "nearestSslCorrect": true,
+        "eqhOrEqlEmitted": 3,
+        "engineNearestBSL": 47450,
+        "engineNearestSSL": 44413.9
+      },
+      "smt": {
+        "detected": true,
+        "type": "bullish_smt",
+        "reportedTime": "2026-12-20 03:00",
+        "timeAligned": true,
+        "primarySeriesLength": 500,
+        "correlatedSeriesLength": 500,
+        "verifiedByTimestampAlignment": true,
+        "note": "主品种创新低=true，关联品种同步创新低=false"
+      },
+      "dailyBias": {
+        "bias": "bearish",
+        "strength": 0.2,
+        "consecutiveDays": 47
+      }
+    },
+    {
+      "symbol": "ETHUSDT",
+      "timeframe": "1h",
+      "source": "archive",
+      "dataFrom": "2026-12-01 04:00",
+      "dataTo": "2026-12-21 23:00",
+      "candleCount": 500,
+      "currentPrice": 1486.66,
+      "bias": "bearish",
+      "trend": "bearish",
+      "phase": "distribution",
+      "fvg": {
+        "candles": 500,
+        "windowBars": 200,
+        "geometricGapsInWindow": 40,
+        "displacementGapsInWindow": 17,
+        "engineDetectedInWindow": 17,
+        "matchedGeometric": 17,
+        "precisionPct": 100,
+        "recallVsGeometricPct": 42.5,
+        "recallVsDisplacementPct": 100,
+        "boundMismatches": 0,
+        "fillTrackingMismatches": 0,
+        "fullFillStillListed": 27,
+        "oldFilledListed": 27
+      },
+      "structure": {
+        "pivots": 13,
+        "breaks": 8,
+        "bos": 6,
+        "choch": 2,
+        "lookaheadTimestamps": 0,
+        "closeBeyondPriorSwing": 8,
+        "closeBeyondRatePct": 100,
+        "labelConsistentWithTrend": 7,
+        "labelConsistencyPct": 87.5,
+        "samePriceAsPivot": 0,
+        "breaksDetail": [
+          {
+            "time": "2026-12-03 05:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 1636.32,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-04 22:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 1478.04,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-05 12:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 1322.17,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-11 05:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 1445.14,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-14 12:00",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 1451.02,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-17 14:00",
+            "type": "CHoCH",
+            "direction": "bullish",
+            "price": 1474.49,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-18 21:00",
+            "type": "BOS",
+            "direction": "bullish",
+            "price": 1508.48,
+            "prevTrend": "bullish",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-21 02:00",
+            "type": "CHoCH",
+            "direction": "bearish",
+            "price": 1513.26,
+            "prevTrend": "bullish",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          }
+        ]
+      },
+      "orderBlocks": {
+        "total": 20,
+        "oppositeColorValid": 20,
+        "rangeSane": 20,
+        "mitigatedMatch": 16,
+        "breakerMatch": 17,
+        "duplicates": 0,
+        "breakerMarkedValid": 0,
+        "hasFvgGeometricMatch": 20,
+        "staleMitigatedListed": 0,
+        "replayMismatches": [
+          {
+            "time": "2026-12-12 20:00",
+            "type": "bullish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-16 16:00",
+            "type": "bullish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-17 08:00",
+            "type": "bullish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-17 21:00",
+            "type": "bearish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-18 13:00",
+            "type": "bullish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-20 10:00",
+            "type": "bullish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-21 07:00",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          }
+        ]
+      },
+      "liquidity": {
+        "pools": 15,
+        "engineSwept": 10,
+        "sweptByCloseOnly": 0,
+        "trueWickSweepsEngineMissed": 0,
+        "nearestBslCorrect": true,
+        "nearestSslCorrect": true,
+        "eqhOrEqlEmitted": 1,
+        "engineNearestBSL": 1583.46,
+        "engineNearestSSL": 1456.17
+      },
+      "smt": {
+        "detected": false,
+        "type": null,
+        "reportedTime": null,
+        "timeAligned": true,
+        "primarySeriesLength": 500,
+        "correlatedSeriesLength": 500,
+        "verifiedByTimestampAlignment": null,
+        "note": "未检测到 SMT"
+      },
+      "dailyBias": {
+        "bias": "bullish",
+        "strength": 0.2,
+        "consecutiveDays": 4
+      }
+    },
+    {
+      "symbol": "BTCUSDT",
+      "timeframe": "15m",
+      "source": "archive",
+      "dataFrom": "2026-12-16 19:00",
+      "dataTo": "2026-12-21 23:45",
+      "candleCount": 500,
+      "currentPrice": 45026.7,
+      "bias": "bearish",
+      "trend": "bearish",
+      "phase": "expansion",
+      "fvg": {
+        "candles": 500,
+        "windowBars": 200,
+        "geometricGapsInWindow": 39,
+        "displacementGapsInWindow": 8,
+        "engineDetectedInWindow": 8,
+        "matchedGeometric": 8,
+        "precisionPct": 100,
+        "recallVsGeometricPct": 20.5,
+        "recallVsDisplacementPct": 100,
+        "boundMismatches": 0,
+        "fillTrackingMismatches": 1,
+        "fullFillStillListed": 25,
+        "oldFilledListed": 26
+      },
+      "structure": {
+        "pivots": 13,
+        "breaks": 7,
+        "bos": 6,
+        "choch": 1,
+        "lookaheadTimestamps": 0,
+        "closeBeyondPriorSwing": 7,
+        "closeBeyondRatePct": 100,
+        "labelConsistentWithTrend": 6,
+        "labelConsistencyPct": 85.7,
+        "samePriceAsPivot": 0,
+        "breaksDetail": [
+          {
+            "time": "2026-12-17 14:45",
+            "type": "BOS",
+            "direction": "bullish",
+            "price": 45928,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-17 23:30",
+            "type": "CHoCH",
+            "direction": "bearish",
+            "price": 45054.3,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-18 02:30",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 44488,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-20 02:15",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 46767.3,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-20 14:45",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 46229.8,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-20 22:30",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 46136.5,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-21 02:45",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 45677.2,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          }
+        ]
+      },
+      "orderBlocks": {
+        "total": 20,
+        "oppositeColorValid": 20,
+        "rangeSane": 20,
+        "mitigatedMatch": 14,
+        "breakerMatch": 17,
+        "duplicates": 0,
+        "breakerMarkedValid": 0,
+        "hasFvgGeometricMatch": 19,
+        "staleMitigatedListed": 0,
+        "replayMismatches": [
+          {
+            "time": "2026-12-18 14:00",
+            "type": "bullish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-20 01:45",
+            "type": "bearish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-20 02:30",
+            "type": "bearish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-20 13:15",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-20 20:00",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-20 21:00",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-21 07:45",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-21 08:15",
+            "type": "bullish",
+            "engineMitigated": true,
+            "replayMitigated": true,
+            "engineBreaker": true,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-21 08:30",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          }
+        ]
+      },
+      "liquidity": {
+        "pools": 19,
+        "engineSwept": 12,
+        "sweptByCloseOnly": 0,
+        "trueWickSweepsEngineMissed": 0,
+        "nearestBslCorrect": true,
+        "nearestSslCorrect": true,
+        "eqhOrEqlEmitted": 9,
+        "engineNearestBSL": 45250,
+        "engineNearestSSL": 44413.9
+      },
+      "smt": {
+        "detected": true,
+        "type": "bearish_smt",
+        "reportedTime": "2026-12-21 16:45",
+        "timeAligned": true,
+        "primarySeriesLength": 500,
+        "correlatedSeriesLength": 500,
+        "verifiedByTimestampAlignment": true,
+        "note": "主品种创新高=true，关联品种同步创新高=false"
+      },
+      "dailyBias": {
+        "bias": "bearish",
+        "strength": 0.2,
+        "consecutiveDays": 47
+      }
+    },
+    {
+      "symbol": "ETHUSDT",
+      "timeframe": "15m",
+      "source": "archive",
+      "dataFrom": "2026-12-16 19:00",
+      "dataTo": "2026-12-21 23:45",
+      "candleCount": 500,
+      "currentPrice": 1486.66,
+      "bias": "bearish",
+      "trend": "bearish",
+      "phase": "expansion",
+      "fvg": {
+        "candles": 500,
+        "windowBars": 200,
+        "geometricGapsInWindow": 43,
+        "displacementGapsInWindow": 12,
+        "engineDetectedInWindow": 12,
+        "matchedGeometric": 12,
+        "precisionPct": 100,
+        "recallVsGeometricPct": 27.9,
+        "recallVsDisplacementPct": 100,
+        "boundMismatches": 0,
+        "fillTrackingMismatches": 1,
+        "fullFillStillListed": 25,
+        "oldFilledListed": 25
+      },
+      "structure": {
+        "pivots": 14,
+        "breaks": 8,
+        "bos": 5,
+        "choch": 3,
+        "lookaheadTimestamps": 0,
+        "closeBeyondPriorSwing": 8,
+        "closeBeyondRatePct": 100,
+        "labelConsistentWithTrend": 6,
+        "labelConsistencyPct": 75,
+        "samePriceAsPivot": 0,
+        "breaksDetail": [
+          {
+            "time": "2026-12-19 08:00",
+            "type": "BOS",
+            "direction": "bullish",
+            "price": 1579,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-19 17:15",
+            "type": "CHoCH",
+            "direction": "bearish",
+            "price": 1552.17,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-20 02:15",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 1551.97,
+            "prevTrend": "bearish",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-20 13:00",
+            "type": "CHoCH",
+            "direction": "bullish",
+            "price": 1558.56,
+            "prevTrend": "bearish",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-20 14:30",
+            "type": "CHoCH",
+            "direction": "bearish",
+            "price": 1533.33,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-20 22:45",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 1525.39,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-21 02:30",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 1507.77,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          },
+          {
+            "time": "2026-12-21 13:15",
+            "type": "BOS",
+            "direction": "bearish",
+            "price": 1483,
+            "prevTrend": "neutral",
+            "closeConfirmed": true,
+            "lookaheadBars": 0
+          }
+        ]
+      },
+      "orderBlocks": {
+        "total": 20,
+        "oppositeColorValid": 20,
+        "rangeSane": 20,
+        "mitigatedMatch": 17,
+        "breakerMatch": 20,
+        "duplicates": 0,
+        "breakerMarkedValid": 0,
+        "hasFvgGeometricMatch": 20,
+        "staleMitigatedListed": 0,
+        "replayMismatches": [
+          {
+            "time": "2026-12-18 13:30",
+            "type": "bullish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-20 21:15",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          },
+          {
+            "time": "2026-12-21 07:45",
+            "type": "bearish",
+            "engineMitigated": false,
+            "replayMitigated": true,
+            "engineBreaker": false,
+            "replayBreaker": false
+          }
+        ]
+      },
+      "liquidity": {
+        "pools": 16,
+        "engineSwept": 8,
+        "sweptByCloseOnly": 0,
+        "trueWickSweepsEngineMissed": 0,
+        "nearestBslCorrect": true,
+        "nearestSslCorrect": true,
+        "eqhOrEqlEmitted": 4,
+        "engineNearestBSL": 1497.68,
+        "engineNearestSSL": 1456.17
+      },
+      "smt": {
+        "detected": true,
+        "type": "bearish_smt",
+        "reportedTime": "2026-12-21 22:30",
+        "timeAligned": true,
+        "primarySeriesLength": 500,
+        "correlatedSeriesLength": 500,
+        "verifiedByTimestampAlignment": true,
+        "note": "主品种创新高=true，关联品种同步创新高=false"
+      },
+      "dailyBias": {
+        "bias": "bullish",
+        "strength": 0.2,
+        "consecutiveDays": 4
+      }
+    }
+  ]
+}

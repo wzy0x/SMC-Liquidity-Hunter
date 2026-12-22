@@ -36,18 +36,24 @@ export function analyzeFVG(candles: Candle[], market: string): FairValueGap[] {
         const top = gapTop;
         const bottom = gapBottom;
 
-        let fillFraction = 0;
-        let isInversion = false;
+        // 回补比例 = 价格向缺口内部回撤的最大深度 / 缺口高度（不重复累计多根 K 线）
+        // 看涨缺口从上方（top）向下回补：最低价越低，回补越充分。
+        let lowestLow = Infinity;
+        let fillIdx = -1;
         for (let k = i + 2; k < n; k++) {
-          const wick = Math.min(candles[k].high, top) - Math.max(candles[k].low, bottom);
-          if (wick > 0) {
-            fillFraction = Math.min(1, fillFraction + wick / (top - bottom));
-          }
-          if (fillFraction >= 1.0) {
-            if (k + 1 < n && candles[k + 1].close > candles[k + 1].open) {
-              isInversion = true;
-            }
-            break;
+          lowestLow = Math.min(lowestLow, candles[k].low);
+          if (lowestLow <= bottom) { fillIdx = k; break; }
+        }
+        const fillFraction = lowestLow === Infinity || lowestLow >= top
+          ? 0
+          : Math.min(1, (top - Math.max(lowestLow, bottom)) / (top - bottom));
+
+        // Inversion FVG：缺口被完全回补后，后续 K 线收盘价跌破缺口下沿（bottom），
+        // 该缺口由支撑转为阻力（反向 FVG）。
+        let isInversion = false;
+        if (fillIdx >= 0) {
+          for (let k = fillIdx; k < n; k++) {
+            if (candles[k].close < bottom) { isInversion = true; break; }
           }
         }
 
@@ -62,18 +68,23 @@ export function analyzeFVG(candles: Candle[], market: string): FairValueGap[] {
         const top = gapTop;
         const bottom = gapBottom;
 
-        let fillFraction = 0;
-        let isInversion = false;
+        // 看跌缺口从下方（bottom）向上回补：最高价越高，回补越充分。
+        let highestHigh = -Infinity;
+        let fillIdx = -1;
         for (let k = i + 2; k < n; k++) {
-          const wick = Math.min(candles[k].high, top) - Math.max(candles[k].low, bottom);
-          if (wick > 0) {
-            fillFraction = Math.min(1, fillFraction + wick / (top - bottom));
-          }
-          if (fillFraction >= 1.0) {
-            if (k + 1 < n && candles[k + 1].close < candles[k + 1].open) {
-              isInversion = true;
-            }
-            break;
+          highestHigh = Math.max(highestHigh, candles[k].high);
+          if (highestHigh >= top) { fillIdx = k; break; }
+        }
+        const fillFraction = highestHigh === -Infinity || highestHigh <= bottom
+          ? 0
+          : Math.min(1, (Math.min(highestHigh, top) - bottom) / (top - bottom));
+
+        // Inversion FVG：缺口被完全回补后，后续收盘价涨破缺口上沿（top），
+        // 该缺口由阻力转为支撑（反向 FVG）。
+        let isInversion = false;
+        if (fillIdx >= 0) {
+          for (let k = fillIdx; k < n; k++) {
+            if (candles[k].close > top) { isInversion = true; break; }
           }
         }
 

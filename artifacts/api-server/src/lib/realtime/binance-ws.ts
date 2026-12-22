@@ -1,8 +1,7 @@
 import WebSocket from "ws";
-import https from "https";
 import { logger } from "../logger.js";
 import { candleStore, type CandleUpdate } from "./candle-store.js";
-import type { Candle } from "../smc/types.js";
+import { fetchBinanceCandles } from "../fetchers/binance.js";
 
 // ── 类型 ────────────────────────────────────────────────────────────────────────
 
@@ -25,113 +24,20 @@ interface BinanceKlineEvent {
   };
 }
 
-// Binance 端点 —— 按顺序尝试直到可用
-// REST 与 WS 镜像：index 0 = US，index 1 = 全球站
-const WS_ENDPOINTS = [
-  "wss://stream.binance.us:9443/ws",
-  "wss://stream.binance.com:9443/ws",
-];
+/** 组合流的消息包装：{ stream: "btcusdt@kline_1m", data: {...} } */
+interface CombinedStreamMessage {
+  stream?: string;
+  data?: BinanceKlineEvent;
+}
 
-const REST_ENDPOINTS = [
-  "https://api.binance.us",
-  "https://api.binance.com",
-];
+// Binance USDT-M 永续合约实时行情端点（fstream）
+const WS_ENDPOINTS = ["wss://fstream.binance.com"];
 
 const TF_TO_BINANCE: Record<string, string> = {
   "1m": "1m", "5m": "5m", "15m": "15m",
   "1h": "1h", "4h": "4h",
   "1d": "1d", "1w": "1w",
 };
-
-// ── 历史回补 ────────────────────────────────────────────────────────────────────
-
-/**
- * 从 Binance REST API 拉取历史已收盘 kline。
- * 返回最多 `limit` 根 K 线，按从旧到新排序，排除当前正在形成的 K 线
- * （即时间与 WebSocket 未收盘 K 线一致的那根）。
- */
-async function fetchHistoricalKlines(
-  symbol: string,
-  timeframe: string,
-  limit = 300,
-): Promise<Candle[]> {
-  const binanceInterval = TF_TO_BINANCE[timeframe];
-  if (!binanceInterval) return [];
-
-  // 按顺序尝试 REST 端点（与 WS 相同的索引策略）
-  for (let i = 0; i < REST_ENDPOINTS.length; i++) {
-    try {
-      const base = REST_ENDPOINTS[i];
-      const url = `${base}/api/v3/klines?symbol=${symbol.toUpperCase()}&interval=${binanceInterval}&limit=${limit}`;
-
-      const data = await restGet(url);
-      if (!data || !Array.isArray(data)) continue;
-
-      const candles: Candle[] = [];
-      let lastCloseTime = 0;
-      for (const row of data) {
-        if (!Array.isArray(row) || row.length < 6) continue;
-        const openTime = Number(row[0]);
-        lastCloseTime = Number(row[6]);
-
-        candles.push({
-          time: Math.floor(openTime / 1000),
-          open: parseFloat(row[1] as string),
-          high: parseFloat(row[2] as string),
-          low: parseFloat(row[3] as string),
-          close: parseFloat(row[4] as string),
-          volume: parseFloat(row[5] as string),
-        });
-      }
-
-      // 若最后一根 K 线仍在形成（closeTime 在未来）则排除。
-      // Binance REST 会把当前未收盘 K 线放在最后；我们希望由 WS 来处理它。
-      if (candles.length > 0 && lastCloseTime > Date.now()) {
-        candles.pop();
-      }
-
-      logger.info({
-        symbol,
-        timeframe,
-        count: candles.length,
-        endpoint: base,
-      }, "Historical klines fetched");
-
-      return candles;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      logger.warn({ symbol, timeframe, endpoint: REST_ENDPOINTS[i], err: msg }, "Historical fetch failed, trying next endpoint");
-    }
-  }
-
-  logger.warn({ symbol, timeframe }, "All historical kline endpoints failed");
-  return [];
-}
-
-/** 简单的 HTTPS GET，返回解析后的 JSON */
-function restGet(url: string): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const req = https.get(url, { timeout: 10_000 }, (res) => {
-      // 451 = 地域限制，尝试下一个端点
-      if (res.statusCode === 451) {
-        reject(new Error("HTTP 451"));
-        return;
-      }
-      if (res.statusCode !== 200) {
-        reject(new Error(`HTTP ${res.statusCode}`));
-        return;
-      }
-      let body = "";
-      res.on("data", (chunk: Buffer) => { body += chunk.toString(); });
-      res.on("end", () => {
-        try { resolve(JSON.parse(body)); }
-        catch (e) { reject(e); }
-      });
-    });
-    req.on("error", reject);
-    req.on("timeout", () => { req.destroy(); reject(new Error("timeout")); });
-  });
-}
 
 // ── 管理器 ──────────────────────────────────────────────────────────────────────
 
@@ -144,6 +50,9 @@ class BinanceWsManager {
   private maxReconnectDelay = 30_000;
   private isShutdown = false;
   private endpointIndex = 0;
+  /** fstream 多次连接失败后暂停重连，避免日志刷屏（REST/归档仍可工作） */
+  private consecutiveFailures = 0;
+  private pausedUntil = 0;
 
   /**
    * 为某个品种 + 周期集合订阅实时 kline 数据。
@@ -157,21 +66,19 @@ class BinanceWsManager {
     const existing = this.activeSymbols.get(sym);
     const isNew = !existing || existing.size === 0;
 
-    // 合并周期
     if (!existing) {
       this.activeSymbols.set(sym, new Set(timeframes));
     } else {
       for (const tf of timeframes) existing.add(tf);
     }
 
-    // 用扩展后的流列表重新连接
-    this.reconnectDelay = 100; // short delay when adding symbols
+    this.reconnectDelay = 100;
     this.connect();
 
-    // 为新品种回补历史数据
+    // 为新品种回补历史 K 线（走统一的永续数据源：fapi → 官方归档）
     if (isNew) {
       for (const tf of timeframes) {
-        fetchHistoricalKlines(sym, tf)
+        fetchBinanceCandles(sym, tf)
           .then((candles) => {
             if (candles.length > 0) candleStore.seedCandles(sym, tf, candles);
           })
@@ -182,9 +89,7 @@ class BinanceWsManager {
     }
   }
 
-  /**
-   * 取消订阅某品种（如该品种的最后一个 SSE 客户端断开时）。
-   */
+  /** 取消订阅某品种（如该品种的最后一个 SSE 客户端断开时）。 */
   unsubscribe(symbol: string): void {
     const sym = symbol.toUpperCase();
     this.activeSymbols.delete(sym);
@@ -192,15 +97,14 @@ class BinanceWsManager {
     if (this.activeSymbols.size === 0) {
       this.disconnect();
     } else {
-      // 不带该品种的流重新连接
       this.connect();
     }
   }
 
   private connect(): void {
     if (this.isShutdown) return;
+    if (Date.now() < this.pausedUntil) return;
 
-    // 为所有活跃品种构建组合流 URL
     const streams: string[] = [];
     for (const [symbol, tfs] of this.activeSymbols) {
       for (const tf of tfs) {
@@ -211,29 +115,30 @@ class BinanceWsManager {
     }
 
     if (streams.length === 0) {
-      logger.info("No active streams, skipping WS connect");
+      logger.debug("No active streams, skipping WS connect");
       return;
     }
 
     const base = WS_ENDPOINTS[this.endpointIndex % WS_ENDPOINTS.length];
-    const url = `${base}/${streams.join("/")}`;
+    const url = `${base}/stream?streams=${streams.join("/")}`;
     const symbols = [...this.activeSymbols.keys()];
 
-    logger.info({ url, symbols, streamCount: streams.length }, "Binance WS connecting");
+    logger.info({ url, symbols, streamCount: streams.length }, "Binance Futures WS connecting");
 
-    // 关闭现有连接
     this.disconnect();
 
     this.ws = new WebSocket(url);
 
     this.ws.on("open", () => {
-      logger.info({ symbols, endpoint: base }, "Binance WS connected");
+      logger.info({ symbols, endpoint: base }, "Binance Futures WS connected");
       this.reconnectDelay = 1000;
+      this.consecutiveFailures = 0;
     });
 
     this.ws.on("message", (data: WebSocket.Data) => {
       try {
-        const raw = JSON.parse(data.toString()) as BinanceKlineEvent;
+        const msg = JSON.parse(data.toString()) as CombinedStreamMessage | BinanceKlineEvent;
+        const raw = ("data" in msg && msg.data ? msg.data : msg) as BinanceKlineEvent;
         if (raw.e !== "kline") return;
 
         const k = raw.k;
@@ -259,34 +164,21 @@ class BinanceWsManager {
     });
 
     this.ws.on("close", (code, reason) => {
-      logger.warn({ code, reason: reason.toString() }, "Binance WS closed");
+      logger.warn({ code, reason: reason.toString() }, "Binance Futures WS closed");
       this.ws = null;
+      this.consecutiveFailures++;
+      if (this.consecutiveFailures >= 3) {
+        // 连续失败：暂停 10 分钟，避免在受限网络里无限重连刷屏
+        this.pausedUntil = Date.now() + 10 * 60_000;
+        logger.warn({ pausedUntil: new Date(this.pausedUntil).toISOString() }, "Binance Futures WS paused after repeated failures (REST/archive fallback still active)");
+      }
       this.scheduleReconnect();
     });
 
     this.ws.on("error", (err) => {
       const msg = err instanceof Error ? err.message : String(err);
-      logger.error({ err: msg, endpoint: base }, "Binance WS error");
-
-      if (msg.includes("451") && this.endpointIndex + 1 < WS_ENDPOINTS.length) {
-        this.endpointIndex++;
-        logger.info({ nextEndpoint: WS_ENDPOINTS[this.endpointIndex] }, "Switching Binance endpoint due to 451");
-        this.reconnectDelay = 100;
-        this.scheduleReconnect();
-        return;
-      }
-
+      logger.error({ err: msg, endpoint: base }, "Binance Futures WS error");
       this.ws?.close();
-    });
-
-    this.ws.on("unexpected-response", (_req, res) => {
-      logger.error({ status: res.statusCode }, "Binance WS unexpected response");
-      if (res.statusCode === 451 && this.endpointIndex + 1 < WS_ENDPOINTS.length) {
-        this.endpointIndex++;
-        logger.info({ nextEndpoint: WS_ENDPOINTS[this.endpointIndex] }, "Switching Binance endpoint due to 451");
-        this.reconnectDelay = 100;
-        this.scheduleReconnect();
-      }
     });
   }
 
@@ -313,7 +205,7 @@ class BinanceWsManager {
     if (this.isShutdown || this.activeSymbols.size === 0) return;
     if (this.reconnectTimer) return;
 
-    logger.info({ delay: this.reconnectDelay }, "Scheduling Binance WS reconnect");
+    logger.info({ delay: this.reconnectDelay }, "Scheduling Binance Futures WS reconnect");
 
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
@@ -333,7 +225,6 @@ class BinanceWsManager {
   }
 }
 
-// 同时移除旧的 StreamConfig 接口并更新导出
 // ── 单例 ────────────────────────────────────────────────────────────────────────
 
 export const binanceWs = new BinanceWsManager();

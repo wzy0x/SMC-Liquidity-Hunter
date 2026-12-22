@@ -56,3 +56,7 @@ graphify-out/
 # Dev artifacts
 attached_assets/
 docs-backup/
+
+# Local notes & visualizer screenshots
+.workbuddy/
+ict-visualizer/shots/

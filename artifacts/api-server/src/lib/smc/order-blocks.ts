@@ -73,6 +73,7 @@ function scoreOBConfidence(
 
 export function analyzeOrderBlocks(candles: Candle[], fvgs: FairValueGap[]): OrderBlock[] {
   const blocks: OrderBlock[] = [];
+  const seen  = new Set<string>();
   const atr = calcATR(candles, SMC_CONFIG.atrPeriod);
   const n  = candles.length;
   const lf = SMC_CONFIG.obLookForward;
@@ -100,6 +101,11 @@ export function analyzeOrderBlocks(candles: Candle[], fvgs: FairValueGap[]): Ord
       }
 
       const ob = candles[lastBearishIdx];
+
+      // 同一个 OB 会被多个起点的循环重复命中 —— 以 (方向, K线索引) 去重
+      const obKey = `bullish|${lastBearishIdx}`;
+      if (seen.has(obKey)) continue;
+      seen.add(obKey);
 
       /**
        * ICT 看涨 OB 区域：open（实体顶部）→ low（远端影线）
@@ -134,7 +140,8 @@ export function analyzeOrderBlocks(candles: Candle[], fvgs: FairValueGap[]): Ord
         distal,
         time: ob.time,
         index: lastBearishIdx,
-        valid: !isMitigated || isBreaker,
+        // 只有未被缓解的 OB 才有效；已破坏的块仅作为 Breaker 参考，不再视为有效 OB
+        valid: !isMitigated,
         isMitigated,
         isBreaker,
         strength: Math.min(3, strength),
@@ -161,6 +168,10 @@ export function analyzeOrderBlocks(candles: Candle[], fvgs: FairValueGap[]): Ord
       }
 
       const ob = candles[lastBullishIdx];
+
+      const obKey = `bearish|${lastBullishIdx}`;
+      if (seen.has(obKey)) continue;
+      seen.add(obKey);
 
       /**
        * ICT 看跌 OB 区域：open（实体底部）→ high（远端影线）
@@ -196,7 +207,8 @@ export function analyzeOrderBlocks(candles: Candle[], fvgs: FairValueGap[]): Ord
         distal,
         time: ob.time,
         index: lastBullishIdx,
-        valid: !isMitigated || isBreaker,
+        // 只有未被缓解的 OB 才有效；已破坏的块仅作为 Breaker 参考，不再视为有效 OB
+        valid: !isMitigated,
         isMitigated,
         isBreaker,
         strength: Math.min(3, strength),

@@ -19,9 +19,15 @@ function recencyDecay(index: number, totalBars: number, halfLife: number): numbe
   return Math.exp(-Math.LN2 * barsAgo / halfLife);
 }
 
+/**
+ * 流动性池是否已被"取走"（ICT 定义）：
+ * 买方流动性（BSL/EQH）—— 任意后续 K 线的最高价刺穿池价位即视为流动性被扫；
+ * 卖方流动性（SSL/EQL）—— 任意后续 K 线的最低价穿破池价位即视为流动性被扫。
+ * 注意：插针扫荡与收盘突破都属于"流动性被取走"，该池不再是未来目标。
+ */
 function wasSwept(pool: { price: number; type: string }, candle: Candle): boolean {
-  if (pool.type === "BSL" || pool.type === "EQH") return candle.close > pool.price;
-  return candle.close < pool.price;
+  if (pool.type === "BSL" || pool.type === "EQH") return candle.high > pool.price;
+  return candle.low < pool.price;
 }
 
 /**
@@ -84,9 +90,14 @@ export function analyzeLiquidity(candles: Candle[], timeframe: string, market: s
       const decay   = recencyDecay(i, n, halfLife);
 
       let touches  = 1;
+      let equalTouches = 0;
       let sweptIdx: number | null = null;
       for (let k = i + 1; k < n; k++) {
         if (Math.abs(candles[k].high - hi) / hi < threshold * 5) touches++;
+        // 等高点：另一根 K 线的高点与当前高点相差在 0.1% 以内
+        if (!wasSwept({ price: hi, type: "BSL" }, candles[k]) && Math.abs(candles[k].high - hi) / hi < threshold) {
+          equalTouches++;
+        }
         if (wasSwept({ price: hi, type: "BSL" }, candles[k])) { sweptIdx = k; break; }
       }
 
@@ -96,9 +107,10 @@ export function analyzeLiquidity(candles: Candle[], timeframe: string, market: s
       const probabilityOfSweep = displaced
         ? 0                // already swept — not a future target
         : estimateProbabilityOfSweep(hi, currentPrice, touches, sessW, decay);
+      const poolType: LiquidityPool["type"] = equalTouches >= 1 ? "EQH" : "BSL";
 
       pools.push({
-        price: hi, type: "BSL", score, touches,
+        price: hi, type: poolType, score, touches,
         wasSwept: displaced,
         sweptAt: sweptIdx !== null ? candles[sweptIdx].time : null,
         time: candles[i].time, index: i, session,
@@ -112,9 +124,13 @@ export function analyzeLiquidity(candles: Candle[], timeframe: string, market: s
       const decay   = recencyDecay(i, n, halfLife);
 
       let touches  = 1;
+      let equalTouches = 0;
       let sweptIdx: number | null = null;
       for (let k = i + 1; k < n; k++) {
         if (Math.abs(candles[k].low - lo) / lo < threshold * 5) touches++;
+        if (!wasSwept({ price: lo, type: "SSL" }, candles[k]) && Math.abs(candles[k].low - lo) / lo < threshold) {
+          equalTouches++;
+        }
         if (wasSwept({ price: lo, type: "SSL" }, candles[k])) { sweptIdx = k; break; }
       }
 
@@ -124,9 +140,10 @@ export function analyzeLiquidity(candles: Candle[], timeframe: string, market: s
       const probabilityOfSweep = displaced
         ? 0
         : estimateProbabilityOfSweep(lo, currentPrice, touches, sessW, decay);
+      const poolType: LiquidityPool["type"] = equalTouches >= 1 ? "EQL" : "SSL";
 
       pools.push({
-        price: lo, type: "SSL", score, touches,
+        price: lo, type: poolType, score, touches,
         wasSwept: displaced,
         sweptAt: sweptIdx !== null ? candles[sweptIdx].time : null,
         time: candles[i].time, index: i, session,
@@ -138,8 +155,8 @@ export function analyzeLiquidity(candles: Candle[], timeframe: string, market: s
   const sortedByScore = [...pools].sort((a, b) => b.score - a.score);
   const topPools      = sortedByScore.slice(0, 20);
   const activePools   = topPools.filter(p => !p.wasSwept);
-  const bslPools      = activePools.filter(p => p.type === "BSL" && p.price > currentPrice);
-  const sslPools      = activePools.filter(p => p.type === "SSL" && p.price < currentPrice);
+  const bslPools      = activePools.filter(p => (p.type === "BSL" || p.type === "EQH") && p.price > currentPrice);
+  const sslPools      = activePools.filter(p => (p.type === "SSL" || p.type === "EQL") && p.price < currentPrice);
 
   const nearestBSL = bslPools.sort((a, b) => a.price - b.price)[0] ?? null;
   const nearestSSL = sslPools.sort((a, b) => b.price - a.price)[0] ?? null;
