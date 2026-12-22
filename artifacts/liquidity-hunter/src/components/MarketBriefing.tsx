@@ -12,45 +12,47 @@ interface Props {
   market: "crypto" | "forex";
 }
 
-const BRIEFING_PROMPT = `BRIEFING MODE — OVERRIDE DEFAULT SYSTEM INSTRUCTIONS:
+const BRIEFING_PROMPT = `简报模式 —— 覆盖默认系统指令：
 
-You are greeting a trader who just opened the SMC Pulse Predict dashboard. You have been watching the market and are now delivering a concise personal briefing. Use the market context provided in your system prompt to fill in specific details.
+你正在向一位刚打开 SMC Pulse Predict 仪表盘的交易者打招呼。你一直在盯盘，现在给出一份简洁的个人简报。用系统提示词中提供的市场上下文填入具体细节。
 
-DETERMINE CURRENT SESSION from UTC time:
-- 00:00-07:00 UTC = Asian session
-- 07:00-12:00 UTC = London session
-- 12:00-15:00 UTC = London / NY overlap
-- 15:00-20:00 UTC = NY session
-- 20:00-00:00 UTC = late NY / Asian transition
+请使用简体中文回答。
 
-Respond in EXACTLY 4 short paragraphs (5-7 sentences total). NO markdown, NO bold, NO bullet points. NO headers. Just plain text paragraphs separated by blank lines.
+根据 UTC 时间判断当前时段：
+- 00:00-07:00 UTC = 亚洲时段
+- 07:00-12:00 UTC = 伦敦时段
+- 12:00-15:00 UTC = 伦敦 / 纽约重叠时段
+- 15:00-20:00 UTC = 纽约时段
+- 20:00-00:00 UTC = 纽约尾盘 / 亚洲过渡
 
-PARAGRAPH 1 — SESSION & MARKET POSTURE (1 sentence):
-"Good [session-appropriate greeting] — we are in the [session name] and [symbol] is [what price action suggests: showing intent, ranging, expanding, distributing, etc. based on structure phase and bias]."
+严格输出 4 个短段落（共 5-7 句）。不要 markdown、不要加粗、不要项目符号、不要标题。只用纯文本段落，段落间空一行。
 
-PARAGRAPH 2 — SWEEPS & DIVERGENCE (1 sentence):
-If SMT is detected: highlight the type, symbols involved, and what it implies. If no SMT, note which liquidity side is most vulnerable: "No SMT divergence detected, but [BSL/SSL] at [price] looks exposed — [reason based on structure direction and nearest pool]." If balanced, state that clearly.
+第 1 段 —— 时段与市场姿态（1 句）：
+"你好 —— 我们正处于 [时段名称]，[品种] 正在 [价格行为暗示的状态：蓄势、震荡、扩张、派发等，基于结构阶段与方向偏好]。"
 
-PARAGRAPH 3 — KEY LEVELS & IMBALANCES (1 sentence):
-"The key level to watch is the unfilled [bullish/bearish] FVG at [bottom]-[top]" or "The [bullish/bearish] order block at [proximal] area is our zone of interest." Then state PD Array position: "Price is currently trading in [premium/discount/equilibrium] relative to the dealing range." Include specific prices.
+第 2 段 —— 扫荡与背离（1 句）：
+若检测到 SMT：说明类型、涉及的品种及其含义。若没有 SMT，指出哪一侧流动性最脆弱："未检测到 SMT 背离，但 [价格] 处的 [BSL/SSL] 看起来比较暴露 —— [基于结构方向与最近流动性池的理由]。" 若两边均衡，明确说明。
 
-PARAGRAPH 4 — DIRECTIONAL LEAN & INVITATION (1-2 sentences):
-State the highest-probability next move with an appropriate confidence qualifier. "My base case: [direction] toward [target] given [1-2 key reasons]. Let me know if you want me to zoom in on any timeframe or run the full agent pipeline for deeper confirmation."
+第 3 段 —— 关键价位与失衡（1 句）：
+"[bottom]-[top] 处未回补的 [看涨/看跌] FVG 是关键观察位" 或 "[proximal] 附近的 [看涨/看跌] 订单块是我们的关注区域。" 然后说明 PD 阵列位置："相对交易区间，价格当前处于 [溢价/折价/均衡] 区。" 要包含具体价格。
 
-ABSOLUTE RULES:
-- Always mention specific price levels from the report when referencing liquidity, FVGs, or order blocks.
-- Use SMC terminology naturally — BSL, SSL, FVG, PD Array, MSS, BOS, SMT — do not define or explain them.
-- Write like a professional institutional desk analyst briefing a colleague. No hedging phrases like "it appears that" or "based on the provided data."
-- Do NOT say "I don't have enough information." You have a complete SMC report. Use it.
-- TOTAL response: 5-7 sentences across 4 paragraphs. Be direct. Be specific. Be useful.`;
+第 4 段 —— 方向倾向与邀请（1-2 句）：
+给出概率最高的下一步走势并附上合适的置信度修饰。"我的基准判断：[方向]，目标 [目标位]，原因是 [1-2 个关键理由]。如果你想让我细看某个周期，或运行完整智能体流水线做进一步确认，告诉我即可。"
+
+绝对规则：
+- 提到流动性、FVG 或订单块时，必须引用报告中的具体价位。
+- 自然地使用 SMC 术语 —— BSL、SSL、FVG、PD Array、MSS、BOS、SMT —— 不要定义或解释它们。
+- 像机构交易台的专业分析师给同事做简报那样写。不要用"看起来"、"根据所给数据"这类含糊措辞。
+- 不要说你信息不足。你有一份完整的 SMC 报告，用它。
+- 整篇回答：4 段共 5-7 句。直接、具体、有用。`;
 
 function detectSession(): { label: string; utcRange: string } {
   const hour = new Date().getUTCHours();
-  if (hour >= 0 && hour < 7)   return { label: "Asian Session",        utcRange: "00:00-07:00 UTC" };
-  if (hour >= 7 && hour < 12)  return { label: "London Session",       utcRange: "07:00-12:00 UTC" };
-  if (hour >= 12 && hour < 15) return { label: "London / NY Overlap",  utcRange: "12:00-15:00 UTC" };
-  if (hour >= 15 && hour < 20) return { label: "NY Session",           utcRange: "15:00-20:00 UTC" };
-  return { label: "Asian / Late NY", utcRange: "20:00-00:00 UTC" };
+  if (hour >= 0 && hour < 7)   return { label: "亚洲时段",        utcRange: "00:00-07:00 UTC" };
+  if (hour >= 7 && hour < 12)  return { label: "伦敦时段",       utcRange: "07:00-12:00 UTC" };
+  if (hour >= 12 && hour < 15) return { label: "伦敦 / 纽约重叠",  utcRange: "12:00-15:00 UTC" };
+  if (hour >= 15 && hour < 20) return { label: "纽约时段",           utcRange: "15:00-20:00 UTC" };
+  return { label: "亚洲 / 纽约尾盘", utcRange: "20:00-00:00 UTC" };
 }
 
 export function MarketBriefing({ report, market: _market }: Props) {
@@ -61,7 +63,7 @@ export function MarketBriefing({ report, market: _market }: Props) {
   const genRef = useRef(0);
   const startedRef = useRef(false);
 
-  // ── Conversation state ──
+  // ── 对话状态 ──
   const [conversation, setConversation] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [chatStreaming, setChatStreaming] = useState(false);
@@ -94,23 +96,23 @@ export function MarketBriefing({ report, market: _market }: Props) {
       if (genRef.current !== gen) return;
       setStatus(accumulated.length > 0 ? "ready" : "error");
       if (accumulated.length === 0) {
-        setErrorMsg("The AI returned an empty response. Try refreshing the page.");
+        setErrorMsg("AI 返回了空响应，请刷新页面重试。");
       }
     } catch (err) {
       if (genRef.current !== gen) return;
       setStatus("error");
-      setErrorMsg(err instanceof Error ? err.message : "Unable to generate briefing");
+      setErrorMsg(err instanceof Error ? err.message : "无法生成简报");
     }
   }, [report]);
 
-  // Auto-start when report becomes available
+  // 报告可用时自动开始
   useEffect(() => {
     if (report && !startedRef.current && !dismissed) {
       startBriefing();
     }
   }, [report, dismissed, startBriefing]);
 
-  // Reset on symbol/timeframe change
+  // 切换品种/周期时重置
   useEffect(() => {
     startedRef.current = false;
     setText("");
@@ -122,7 +124,7 @@ export function MarketBriefing({ report, market: _market }: Props) {
     setChatText("");
   }, [report?.symbol, report?.timeframe]);
 
-  // ── Chat handler ──
+  // ── 聊天处理 ──
   const handleChatSend = useCallback(async (q?: string) => {
     const question = (q ?? chatInput).trim();
     if (!question || chatStreaming || !report) return;
@@ -149,7 +151,7 @@ export function MarketBriefing({ report, market: _market }: Props) {
       setConversation(prev => [...prev, { role: "assistant", content: accumulated }]);
     } catch {
       if (chatGenRef.current !== gen) return;
-      setConversation(prev => [...prev, { role: "assistant", content: "⚠️ Unable to reach the AI agent. Please try again." }]);
+      setConversation(prev => [...prev, { role: "assistant", content: "⚠️ 无法连接 AI 智能体，请重试。" }]);
     } finally {
       if (chatGenRef.current === gen) {
         setChatStreaming(false);
@@ -163,7 +165,7 @@ export function MarketBriefing({ report, market: _market }: Props) {
 
   const session = detectSession();
 
-  // ── Loading skeleton ──
+  // ── 加载骨架屏 ──
   if (status === "idle") {
     return (
       <div className="rounded-sm border border-border bg-card p-4 animate-pulse space-y-3">
@@ -182,15 +184,15 @@ export function MarketBriefing({ report, market: _market }: Props) {
     );
   }
 
-  // ── Error state ──
+  // ── 错误状态 ──
   if (status === "error") {
     return (
       <div className="rounded-sm border border-destructive/20 bg-destructive/5 p-3 flex items-start gap-3">
         <AlertCircle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold text-destructive mb-0.5">Briefing Unavailable</p>
+          <p className="text-xs font-semibold text-destructive mb-0.5">简报暂不可用</p>
           <p className="text-[10px] text-muted-foreground leading-relaxed break-all">
-            {errorMsg || "An unknown error occurred"}
+            {errorMsg || "发生未知错误"}
           </p>
         </div>
         <button
@@ -203,7 +205,7 @@ export function MarketBriefing({ report, market: _market }: Props) {
     );
   }
 
-  // ── Streaming / Ready ──
+  // ── 流式输出 / 就绪 ──
   return (
     <div className="rounded-sm border border-border bg-card overflow-hidden transition-all duration-300">
       {/* Header */}
@@ -211,7 +213,7 @@ export function MarketBriefing({ report, market: _market }: Props) {
         <div className="flex items-center gap-2.5">
           <BrainCircuit className="w-4 h-4 text-primary shrink-0" />
           <span className="text-xs font-bold text-primary uppercase tracking-wider">
-            AI Market Briefing
+            AI 市场简报
           </span>
           <span className="text-[10px] px-2 py-0.5 rounded-sm bg-primary/10 border border-primary/20 text-primary font-medium flex items-center gap-1.5">
             <Radio
@@ -227,7 +229,7 @@ export function MarketBriefing({ report, market: _market }: Props) {
           <button
             onClick={() => setDismissed(true)}
             className="p-1 hover:bg-muted rounded-sm transition-colors"
-            aria-label="Dismiss briefing"
+            aria-label="关闭简报"
           >
             <X className="w-3.5 h-3.5 text-muted-foreground" />
           </button>
@@ -239,7 +241,7 @@ export function MarketBriefing({ report, market: _market }: Props) {
         {status === "streaming" && text.length === 0 && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Loader2 className="w-3 h-3 animate-spin" />
-            <span>Generating briefing&hellip;</span>
+            <span>正在生成简报…</span>
           </div>
         )}
 
@@ -267,7 +269,7 @@ export function MarketBriefing({ report, market: _market }: Props) {
                       : "bg-muted text-foreground border border-border"
                   }`}>
                     {msg.role === "assistant" && (
-                      <p className="text-[10px] text-primary font-semibold uppercase tracking-wider mb-1">Briefing Agent</p>
+                      <p className="text-[10px] text-primary font-semibold uppercase tracking-wider mb-1">简报智能体</p>
                     )}
                     <p className="whitespace-pre-wrap">{msg.content}</p>
                   </div>
@@ -278,13 +280,13 @@ export function MarketBriefing({ report, market: _market }: Props) {
               {chatStreaming && (
                 <div className="flex justify-start">
                   <div className="max-w-[85%] rounded-sm px-3 py-2 text-xs leading-relaxed bg-muted text-foreground border border-border">
-                    <p className="text-[10px] text-primary font-semibold uppercase tracking-wider mb-1">Briefing Agent</p>
+                    <p className="text-[10px] text-primary font-semibold uppercase tracking-wider mb-1">简报智能体</p>
                     {chatText ? (
                       <p className="whitespace-pre-wrap">{chatText}<span className="inline-block w-1.5 h-3.5 bg-primary/70 animate-pulse ml-0.5 align-middle" /></p>
                     ) : (
                       <div className="flex items-center gap-1.5 text-muted-foreground">
                         <Loader2 className="w-3 h-3 animate-spin" />
-                        <span>Thinking&hellip;</span>
+                        <span>思考中…</span>
                       </div>
                     )}
                   </div>
@@ -302,7 +304,7 @@ export function MarketBriefing({ report, market: _market }: Props) {
               value={chatInput}
               onChange={e => setChatInput(e.target.value)}
               onKeyDown={e => e.key === "Enter" && !e.shiftKey && handleChatSend()}
-              placeholder="Ask a follow-up about this briefing…"
+              placeholder="就这份简报继续追问…"
               disabled={chatStreaming}
               className="flex-1 bg-muted border border-border rounded-sm px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50 font-mono"
             />
@@ -325,14 +327,14 @@ export function MarketBriefing({ report, market: _market }: Props) {
         <div className="border-t border-border/40 px-4 py-2 bg-muted/10 flex items-center justify-between">
           <span className="text-[10px] text-muted-foreground">
             {report.symbol} · {report.timeframe.toUpperCase()} ·{" "}
-            {new Date(report.generatedAt * 1000).toLocaleTimeString("en-US", {
+            {new Date(report.generatedAt * 1000).toLocaleTimeString("zh-CN", {
               hour: "2-digit",
               minute: "2-digit",
               hour12: false,
             })}
           </span>
           <span className="text-[10px] text-primary/50 font-medium">
-            Generating briefing&hellip;
+            正在生成简报…
           </span>
         </div>
       )}

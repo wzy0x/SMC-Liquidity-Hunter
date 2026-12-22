@@ -1,8 +1,8 @@
 /**
- * Demo data generation script — fetches REAL historical data from Yahoo Finance
- * and backtests SMC setups across stocks, forex, and crypto.
+ * 演示数据生成脚本 —— 从 Yahoo Finance 拉取真实的过往数据，
+ * 对股票、外汇、加密货币回测 SMC 形态。
  *
- * Usage: npx tsx src/scripts/generate-demo-backtest.ts
+ * 用法：npx tsx src/scripts/generate-demo-backtest.ts
  */
 
 import { BacktestRunner } from "../lib/backtest/BacktestRunner.js";
@@ -19,8 +19,8 @@ async function main() {
   const runner = new BacktestRunner();
   const matrixService = new PerformanceMatrixService();
 
-  // Run across multiple timeframes for richer multi-dimensional data.
-  // Yahoo ranges: 15m=45d, 1h=60d, 4h=120d — all with up to 500 candles.
+  // 跨多个周期运行，获得更丰富的多维数据。
+  // Yahoo 范围：15m=45d、1h=60d、4h=120d —— 均最多 500 根 K 线。
   const TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h"];
 
   const testCases: Array<{
@@ -59,7 +59,7 @@ async function main() {
 
   const results = await runner.runMultiAssetBacktest(testCases);
 
-  // ── Summary ──
+  // ── 汇总 ──
   console.log(`\n${"=".repeat(60)}`);
   console.log(`\n📈 BACKTEST SUMMARY\n`);
 
@@ -80,7 +80,7 @@ async function main() {
 
   console.log(`\n   📊 Total: ${totalSignals} signals (${totalWins}W / ${totalLosses}L)`);
 
-  // ── Rebuild performance matrix ──
+  // ── 重建绩效矩阵 ──
   console.log(`\n🔄 Rebuilding performance matrix...`);
   const matrixCount = await matrixService.rebuildFullMatrix();
   console.log(`✅ Performance matrix updated: ${matrixCount} combinations`);

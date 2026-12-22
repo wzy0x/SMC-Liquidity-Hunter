@@ -5,10 +5,10 @@ import { buildReport } from "../lib/smc/report.js";
 
 const router: IRouter = Router();
 
-// ── Lightweight in-memory TTL cache ─────────────────────────────────────────
-// Caches OHLCV + report responses for 60 seconds.
-// Key: market|symbol|timeframe|correlatedSymbol
-// No external infrastructure required — pure in-process Map.
+// ── 轻量级进程内 TTL 缓存 ────────────────────────────────────────────────────
+// 缓存 OHLCV + 报告响应 60 秒。
+// 键：market|symbol|timeframe|correlatedSymbol
+// 不需要任何外部基础设施 —— 纯进程内 Map。
 
 interface CacheEntry {
   data: unknown;
@@ -30,7 +30,7 @@ function getCached(key: string): unknown | null {
 }
 
 function setCached(key: string, data: unknown): void {
-  // Evict oldest entry if cache grows large (>500 keys) to avoid memory leak
+  // 缓存条目过多（>500）时淘汰最旧的条目，避免内存泄漏
   if (cache.size > 500) {
     const firstKey = cache.keys().next().value;
     if (firstKey) cache.delete(firstKey);
@@ -38,7 +38,7 @@ function setCached(key: string, data: unknown): void {
   cache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
 }
 
-// ── Crypto analysis ──────────────────────────────────────────────────────────
+// ── 加密货币分析 ──────────────────────────────────────────────────────────────
 
 router.get("/analysis/crypto", async (req, res): Promise<void> => {
   const symbol = Array.isArray(req.query.symbol) ? req.query.symbol[0] : req.query.symbol;
@@ -84,7 +84,7 @@ router.get("/analysis/crypto", async (req, res): Promise<void> => {
   }
 });
 
-// ── Forex analysis ───────────────────────────────────────────────────────────
+// ── 外汇分析 ──────────────────────────────────────────────────────────────────
 
 router.get("/analysis/forex", async (req, res): Promise<void> => {
   const symbol = Array.isArray(req.query.symbol) ? req.query.symbol[0] : req.query.symbol;
@@ -131,9 +131,8 @@ router.get("/analysis/forex", async (req, res): Promise<void> => {
 });
 
 /**
- * Update (or create) a cached analysis report. Used by the real-time pipeline
- * to pre-warm the cache when a candle closes, so the next REST poll returns
- * the fresh SMC report without hitting Yahoo Finance.
+ * 更新（或创建）缓存的报告。实时管线在 K 线收盘时用它预热缓存，
+ * 这样下一次 REST 轮询无需访问 Yahoo Finance 就能拿到最新的 SMC 报告。
  */
 export function updateCachedReport(
   market: "crypto" | "forex",

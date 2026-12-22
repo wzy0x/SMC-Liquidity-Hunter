@@ -1,394 +1,394 @@
-# ICT/SMC Implementation — SMC Pulse Predict
+# ICT/SMC 实现说明 — SMC Pulse Predict
 
-This document explains every ICT (Inner Circle Trader) concept implemented in the codebase: the trading definition, the detection algorithm, implementation details, known strengths, and current limitations.
-
----
-
-## 1. Market Structure — Pivots (HH / HL / LH / LL)
-
-### ICT Definition
-Market structure is the foundation of SMC analysis. Price makes a series of swings — Higher Highs (HH), Higher Lows (HL) in an uptrend, and Lower Highs (LH), Lower Lows (LL) in a downtrend. These pivots define who is in control of the market.
-
-### Algorithm (`structure.ts → findPivots()`)
-1. Compute ATR(N) for each candle using a per-timeframe period (6 bars for 1m, 14 bars for 4h+)
-2. For each candle `i` with lookback window `L` (2 bars for 1m, 5 bars for 4h+):
-   - A candle is a **swing high** if its `high` is greater than all surrounding `high` values within ±L bars, minus an ATR noise filter (`0.5 × ATR`)
-   - A candle is a **swing low** if its `low` is less than all surrounding `low` values, plus the noise filter
-3. Pivots are classified as HH/HL/LH/LL by comparing the current high/low to the previous confirmed pivot of the same type
-
-### Critical Correctness Decision
-**ICT pivots are independent of candle colour.** A swing high can be formed by a bearish candle — what matters is only its price relative to its neighbours. The previous implementation incorrectly filtered pivots by candle colour, which suppressed many valid pivots. This was fixed.
-
-### Strengths
-- ATR-normalised noise filter adapts to each timeframe's volatility
-- Per-timeframe lookback ensures short TFs don't miss fast pivots
-
-### Limitations
-- Binary window lookback — does not implement ICT's concept of "confirmed" vs "unconfirmed" pivots with the same rigour
-- Does not account for wicks vs bodies in pivot classification
+本文档解释代码库中实现的每一个 ICT（Inner Circle Trader，内圈交易者）概念：交易定义、检测算法、实现细节、已知优势以及当前局限。
 
 ---
 
-## 2. Break of Structure (BOS)
+## 1. 市场结构 —— 摆动点（HH / HL / LH / LL）
 
-### ICT Definition
-A BOS occurs when price closes beyond a recent swing high (bullish BOS) or swing low (bearish BOS) **in the direction of the existing trend**. It confirms the trend is continuing.
+### ICT 定义
+市场结构是 SMC 分析的基础。价格形成一系列摆动点 —— 上升趋势中的更高高点（HH）、更高低点（HL），以及下降趋势中的更低高点（LH）、更低低点（LL）。这些摆动点定义了当前谁在掌控市场。
 
-### Algorithm (`structure.ts → analyzeStructure()`)
-After pivot detection, the algorithm classifies pivots as BOS or CHoCH based on their relationship to prior pivots:
+### 算法（`structure.ts → findPivots()`）
+1. 为每根 K 线计算 ATR(N)，周期按时间框架取值（1m 用 6 根，4h+ 用 14 根）
+2. 对每根 K 线 `i`，给定回看窗口 `L`（1m 为 2 根，4h+ 为 5 根）：
+   - 若某根 K 线的 `high` 大于 ±L 根范围内所有相邻 `high` 并超出 ATR 噪声过滤（`0.5 × ATR`），则它是**摆动高点**
+   - 若某根 K 线的 `low` 小于所有相邻 `low` 并超出噪声过滤，则它是**摆动低点**
+3. 通过把当前高/低点与上一个同类型的已确认摆动点比较，将摆动点分类为 HH/HL/LH/LL
 
-- **Bullish BOS**: A new HH pivot whose price breaks above the last known LH (if one exists) — confirms bullish continuation after a prior bearish signal
-- **Bearish BOS**: A new LL pivot whose price breaks below the last known HL (if one exists) — confirms bearish continuation after a prior bullish signal
+### 关键的正确性决策
+**ICT 摆动点与 K 线颜色无关。** 摆动高点可能由一根阴线形成 —— 重要的只是它相对相邻 K 线的价格位置。之前的实现错误地按 K 线颜色过滤摆动点，导致大量有效摆动点被抑制。该问题已修复。
 
-This is more ICT-accurate than requiring a prior BOS — the first HH after seeing a LH that breaks above it IS a BOS (break of the LH resistance). Similarly the first LL after seeing a HL that breaks below it IS a BOS.
+### 优势
+- ATR 归一化的噪声过滤能自适应各周期的波动率
+- 按周期设置的回看长度确保短周期不会漏掉快速摆动点
 
-### Strengths
-- Produces a timestamped `StructureBreak` for every BOS, enabling chart overlay of exact break bars
-- Used as input to phase detection
-- Correctly fires BOS on the first reversal break, not just on consecutive breaks
-
-### Limitations
-- In a pure trend (no opposing pivots), no BOS is generated — BOS requires at least one counter-trend pivot to break past
-- Does not distinguish between a BOS that sweeps liquidity first (manipulation) and a clean continuation BOS
-
----
-
-## 3. Change of Character (CHoCH / MSS)
-
-### ICT Definition
-A CHoCH (Change of Character), also called MSS (Market Structure Shift), occurs when price breaks a swing point **against the existing trend direction**. It signals a potential reversal of the current narrative.
-
-### Algorithm (`structure.ts → analyzeStructure()`)
-CHoCH is detected from pivot classification, not a separate scan:
-
-- **Bearish CHoCH**: A LH pivot is detected when a known HL existed from the prior uptrend — this signals potential trend reversal
-- **Bullish CHoCH**: A HL pivot is detected when a known LH existed from the prior downtrend — this signals potential trend reversal
-
-The algorithm enforces that CHoCH only fires when BOTH pivot types (trend + counter-trend) have been seen — a CHoCH is meaningless without the prior trend context.
-
-### Strengths
-- Precisely timestamps when the market character changed
-- Used by `detectPhase()` to classify manipulation vs distribution
-- Requires prior trend context (HL or LH must exist) before CHoCH can fire
-
-### Limitations
-- A single CHoCH without follow-through BOS is not confirmed continuation — the `detectPhase()` function accounts for this by distinguishing manipulation from continuation
+### 局限
+- 二值窗口回看 —— 没有以同样严谨的方式实现 ICT 的"已确认"与"未确认"摆动点概念
+- 摆动点分类未区分影线与实体
 
 ---
 
-## 4. Market Phase Detection
+## 2. 结构突破（BOS）
 
-### ICT Definition
-ICT describes a market cycle: Accumulation → Manipulation → Expansion → Distribution (then repeat). Identifying the phase tells the trader where in the cycle price is.
+### ICT 定义
+当价格**沿着现有趋势方向**收盘突破最近的摆动高点（看涨 BOS）或摆动低点（看跌 BOS）时，就发生了 BOS。它确认趋势正在延续。
 
-### Algorithm (`structure.ts → detectPhase()`)
-Analyses the last 5 `StructureBreak` entries:
-- **Expansion**: 2+ BOS in the direction of current bias (trend is running)
-- **Continuation**: CHoCH immediately followed by BOS in bias direction (retraced, now resuming)
-- **Manipulation**: Most recent break is a bullish CHoCH — price swept lows to wrong-foot bears before going up
-- **Distribution**: Most recent break is a bearish CHoCH — smart money distributing, market about to drop
-- **Accumulation**: No clear breaks or mixed — ranging, smart money building a position
+### 算法（`structure.ts → analyzeStructure()`）
+摆动点检测之后，算法根据摆动点与前面摆动点的关系将其分类为 BOS 或 CHoCH：
 
-### Output
-`StructureResult.phase` — used in `deriveSessionState()`, `buildMarketNarrative()`, and displayed in the Intelligence Sheet.
+- **看涨 BOS**：新的 HH 摆动点，其价格突破了上一个已知的 LH（如果存在）—— 在之前的看跌信号之后确认看涨延续
+- **看跌 BOS**：新的 LL 摆动点，其价格跌破了上一个已知的 HL（如果存在）—— 在之前的看涨信号之后确认看跌延续
 
----
+这比"必须存在前置 BOS"更符合 ICT —— 看到 LH 之后的第一个突破它的 HH 就是 BOS（突破 LH 阻力）。同理，看到 HL 之后的第一个跌破它的 LL 也是 BOS。
 
-## 5. Liquidity Pools — BSL / SSL / EQH / EQL
+### 优势
+- 为每个 BOS 生成带时间戳的 `StructureBreak`，便于在图表上精确叠加突破柱
+- 作为阶段检测的输入
+- 在首次反转突破时就能正确触发 BOS，而非只在连续突破时触发
 
-### ICT Definition
-Liquidity pools are price levels where stop-loss orders cluster:
-- **BSL (Buy-Side Liquidity)**: Above swing highs — short sellers have stops there
-- **SSL (Sell-Side Liquidity)**: Below swing lows — long sellers have stops there
-- **EQH (Equal Highs)**: Two or more swing highs at the same price — very dense BSL
-- **EQL (Equal Lows)**: Two or more swing lows at the same price — very dense SSL
-
-Institutions need to fill large orders. They drive price into these clusters to create the volume they need, then reverse.
-
-### Algorithm (`liquidity.ts → analyzeLiquidity()`)
-
-**Pool identification**:
-1. Identify all swing highs from pivot detection → candidate BSL levels
-2. Identify all swing lows → candidate SSL levels
-3. Group levels within `equalLevelThreshold` (0.1% of price) → classify as EQH/EQL if multiple pivots cluster
-
-**Scoring**: Each pool receives a score from:
-- `touches`: Number of times price tested the level (more touches = higher score)
-- `session`: Pools formed during London or NY overlap get a multiplier (1.5×)
-- `recency`: Pools formed more recently get a decay bonus
-- `wasSwept`: Swept pools are excluded from active set
-
-**Probability of Sweep**: Each unswept pool gets a `probabilityOfSweep` value (0–1):
-- Base: exponential decay by distance from current price
-- Boosts: session weight (London/NY = +0.2), bias alignment (+0.15), recency (+0.1), touches (+0.05/touch)
-- HTF bias alignment: if pool type matches HTF bias direction, +0.15
-
-### Output
-`LiquidityResult`:
-- `pools[]` — all detected pools with full scoring
-- `nearestBSL` — closest unswept BSL above current price
-- `nearestSSL` — closest unswept SSL below current price
-
-### Strengths
-- Session-weighted scoring means NY session pools get higher priority (matching ICT's session-based approach)
-- `probabilityOfSweep` gives a quantitative edge for comparing targets
-
-### Limitations
-- Cannot distinguish between "old" equal highs formed months ago vs recent — distance decay partially compensates but doesn't fully solve this
-- Does not yet account for the "liquidity void" (gap of unfilled orders) between pools
+### 局限
+- 在单边趋势中（没有反向摆动点），不会生成 BOS —— BOS 需要至少一个反向摆动点被突破
+- 不区分"先扫流动性再突破"（操纵型）BOS 与干净的延续型 BOS
 
 ---
 
-## 6. Order Blocks (OB)
+## 3. 性格改变（CHoCH / MSS）
 
-### ICT Definition
-An Order Block is the last bearish candle before a significant bullish move (bullish OB), or the last bullish candle before a significant bearish move (bearish OB). It represents the candle where institutional buy/sell orders were placed. Price often returns to these zones for entry.
+### ICT 定义
+CHoCH（Change of Character，性格改变），也称 MSS（Market Structure Shift，市场结构转换），发生在价格**逆着现有趋势方向**突破摆动点时。它预示当前叙事可能反转。
 
-### Algorithm (`order-blocks.ts → analyzeOrderBlocks()`)
+### 算法（`structure.ts → analyzeStructure()`）
+CHoCH 由摆动点分类推导，而非单独扫描：
 
-**Detection**:
-1. Identify "displacement" moves — candles with above-average body size and volume spike (configurable)
-2. Look backward `obLookForward` bars from the displacement candle
-3. The last **bearish** candle before a bullish displacement = **Bullish OB**
-4. The last **bullish** candle before a bearish displacement = **Bearish OB**
+- **看跌 CHoCH**：在先前上升趋势存在已知 HL 的情况下检测到 LH 摆动点 —— 预示潜在趋势反转
+- **看涨 CHoCH**：在先前下降趋势存在已知 LH 的情况下检测到 HL 摆动点 —— 预示潜在趋势反转
 
-**OB Boundaries**:
-- Bullish OB: `proximal = candle.open` (top of bearish body), `distal = candle.low`
-- Bearish OB: `proximal = candle.open` (bottom of bullish body), `distal = candle.high`
+算法强制要求**两种**摆动点（趋势型 + 反转型）都出现过才触发 CHoCH —— 没有先前趋势背景的 CHoCH 毫无意义。
 
-> **Critical fix**: Bullish OB proximal was previously incorrectly set to `candle.close`. For a bearish candle (close < open), the upper boundary of the body is `open`. This is now correct.
+### 优势
+- 精确标记市场性格发生改变的时间
+- 被 `detectPhase()` 用于区分操纵与派发
+- 触发 CHoCH 前要求存在先前趋势背景（必须已有 HL 或 LH）
 
-**Mitigation**: An OB is mitigated (neutralised) when price closes beyond its distal level.
+### 局限
+- 单个 CHoCH 若没有后续跟随的 BOS，并不算确认延续 —— `detectPhase()` 通过区分操纵与延续来处理这一点
 
-**Breaker Block**: A mitigated OB that price has since broken beyond — it flips polarity and acts as the opposite type.
+---
 
-**FVG Confluence**: If a FVG exists within 0.5% of the OB zone, `hasFvg = true` (institutional grade confluence).
+## 4. 市场阶段检测
 
-**Confidence Scoring**:
-| Factor | Effect |
+### ICT 定义
+ICT 描述了一个市场周期：吸筹 → 操纵 → 扩张 → 派发（然后循环）。识别阶段能告诉交易者价格正处于周期的哪个位置。
+
+### 算法（`structure.ts → detectPhase()`）
+分析最近 5 条 `StructureBreak` 记录：
+- **扩张（Expansion）**：沿当前偏好方向出现 2 次以上 BOS（趋势正在展开）
+- **延续（Continuation）**：CHoCH 之后紧接着沿偏好方向的 BOS（回撤后重新启动）
+- **操纵（Manipulation）**：最近一次突破是看涨 CHoCH —— 价格扫掉低点把空头骗下车后再上涨
+- **派发（Distribution）**：最近一次突破是看跌 CHoCH —— 聪明钱正在派发，市场即将下跌
+- **吸筹（Accumulation）**：没有明确突破或信号混杂 —— 震荡筑底，聪明钱在建仓
+
+### 输出
+`StructureResult.phase` —— 用于 `deriveSessionState()`、`buildMarketNarrative()`，并在情报面板中显示。
+
+---
+
+## 5. 流动性池 —— BSL / SSL / EQH / EQL
+
+### ICT 定义
+流动性池是止损单聚集的价格水平：
+- **BSL（买方流动性）**：摆动高点上方的位置 —— 做空者的止损挂在那里
+- **SSL（卖方流动性）**：摆动低点下方的位置 —— 做多者的止损挂在那里
+- **EQH（等高点）**：同一价位有两个或更多摆动高点 —— 非常密集的 BSL
+- **EQL（等低点）**：同一价位有两个或更多摆动低点 —— 非常密集的 SSL
+
+机构需要成交大额订单。它们把价格推向这些密集区以制造所需成交量，然后反转。
+
+### 算法（`liquidity.ts → analyzeLiquidity()`）
+
+**流动性池识别**：
+1. 通过摆动点检测找出所有摆动高点 → 候选 BSL 水平
+2. 找出所有摆动低点 → 候选 SSL 水平
+3. 将价格距离在 `equalLevelThreshold`（价格的 0.1%）内的水平归组 → 多个摆动点聚集则判为 EQH/EQL
+
+**评分**：每个池的分数来自：
+- `touches`：价格测试该水平的次数（触碰越多分越高）
+- `session`：伦敦或纽约重叠时段形成的池获得乘数（1.5×）
+- `recency`：越近期形成的池获得越高加成
+- `wasSwept`：已扫掉的池会从活跃集合中剔除
+
+**扫荡概率**：每个未扫的池都有一个 `probabilityOfSweep` 值（0–1）：
+- 基础：随距当前价格的距离指数衰减
+- 加成：时段权重（伦敦/纽约 +0.2）、偏好一致（+0.15）、近期度（+0.1）、触碰次数（每次 +0.05）
+- 高周期偏好一致：若池类型与高周期偏好方向一致，+0.15
+
+### 输出
+`LiquidityResult`：
+- `pools[]` —— 所有检测到的池（带完整评分）
+- `nearestBSL` —— 当前价格上方最近的未扫 BSL
+- `nearestSSL` —— 当前价格下方最近的未扫 SSL
+
+### 优势
+- 时段加权评分让纽约时段形成的池优先级更高（符合 ICT 基于时段的方法）
+- `probabilityOfSweep` 为比较目标提供了量化依据
+
+### 局限
+- 无法区分几个月前形成的"旧"等高点与近期形成的 —— 距离衰减只能部分弥补
+- 尚未考虑池与池之间的"流动性真空"（未成交订单的缺口）
+
+---
+
+## 6. 订单块（OB）
+
+### ICT 定义
+订单块是显著上涨前最后一根看跌 K 线（看涨 OB），或显著下跌前最后一根看涨 K 线（看跌 OB）。它代表机构下买卖单的那根 K 线。价格经常会回到这些区域寻找入场机会。
+
+### 算法（`order-blocks.ts → analyzeOrderBlocks()`）
+
+**检测**：
+1. 识别"位移"行情 —— 实体高于平均且成交量放大的 K 线（可配置）
+2. 从位移 K 线向前回看 `obLookForward` 根
+3. 看涨位移前的最后一根**看跌** K 线 = **看涨 OB**
+4. 看跌位移前的最后一根**看涨** K 线 = **看跌 OB**
+
+**OB 边界**：
+- 看涨 OB：`proximal = candle.open`（阴线实体顶部），`distal = candle.low`
+- 看跌 OB：`proximal = candle.open`（阳线实体底部），`distal = candle.high`
+
+> **关键修复**：看涨 OB 的 proximal 之前被错误地设为 `candle.close`。对一根阴线（close < open）来说，实体的上边界是 `open`。现在已正确。
+
+**消耗（Mitigation）**：当价格收盘越过 OB 的远端水平时，该 OB 被消耗（失效）。
+
+**破坏块（Breaker Block）**：已被消耗、且价格随后穿过的 OB —— 它极性反转，起相反类型的作用。
+
+**FVG 共振**：若 OB 区域 0.5% 范围内存在 FVG，则 `hasFvg = true`（机构级共振）。
+
+**置信度评分**：
+| 因子 | 影响 |
 |---|---|
-| Displacement magnitude > 2× ATR | +0.20 |
-| FVG confluence | +0.15 |
-| Volume spike (crypto only) | +0.10 |
-| Breaker block polarity | -0.10 |
-| HTF bias alignment (applied in report.ts) | +0.12 |
-| Counter-trend OB | -0.15 |
+| 位移幅度 > 2× ATR | +0.20 |
+| FVG 共振 | +0.15 |
+| 成交量放大（仅加密货币） | +0.10 |
+| 破坏块极性 | -0.10 |
+| 高周期偏好一致（在 report.ts 中应用） | +0.12 |
+| 逆势 OB | -0.15 |
 
-### Strengths
-- Proximal/distal boundaries provide precise KZO (Key Zone) levels for chart overlay
-- Confidence scoring separates high-probability OBs from weak ones
+### 优势
+- 近端/远端边界为图表叠加提供了精确的 KZO（关键区域）水平
+- 置信度评分把高概率 OB 与弱势 OB 区分开
 
-### Limitations
-- Single-candle OBs only — ICT sometimes uses multi-candle OB zones (the "order block body")
-- Volume spike requirement may suppress valid OBs in low-volume forex data
+### 局限
+- 只支持单根 K 线 OB —— ICT 有时使用多根 K 线组成的 OB 区域（"订单块实体"）
+- 成交量放大要求可能抑制外汇低成交量数据中的有效 OB
 
 ---
 
-## 7. Fair Value Gaps (FVG)
+## 7. 公允价值缺口（FVG）
 
-### ICT Definition
-A Fair Value Gap is a 3-candle pattern where there is a gap (imbalance) between candle 1's wick and candle 3's wick that candle 2's wick does not fill. It represents an area where price moved too fast for orders to be filled. Price often returns to "rebalance" the gap.
+### ICT 定义
+公允价值缺口是一种三 K 线形态：第 1 根的影线与第 3 根的影线之间存在缺口（失衡），而第 2 根的影线没有覆盖它。它代表价格走得太快、订单来不及成交的区域。价格常常会回来"再平衡"这个缺口。
 
-### Algorithm (`fvg.ts → analyzeFVG()`)
+### 算法（`fvg.ts → analyzeFVG()`）
 
-**Bullish FVG**: `candle[i-1].high < candle[i+1].low`
+**看涨 FVG**：`candle[i-1].high < candle[i+1].low`
 - `top = candle[i+1].low`
 - `bottom = candle[i-1].high`
 
-**Bearish FVG**: `candle[i-1].low > candle[i+1].high`
+**看跌 FVG**：`candle[i-1].low > candle[i+1].high`
 - `top = candle[i-1].low`
 - `bottom = candle[i+1].high`
 
-**Fill tracking**: `fillFraction` is updated by checking how much of the gap subsequent candles have entered. A gap is considered "filled" at `fillFraction ≥ 0.5` and removed from the active set.
+**回补跟踪**：通过检查后续 K 线进入了缺口的多少来更新 `fillFraction`。当 `fillFraction ≥ 0.5` 时视为已"回补"，从活跃集合中移除。
 
-**Inversion FVG**: When price completely fills an FVG and closes beyond it, the gap inverts polarity. A bullish FVG becomes a bearish level and vice versa. `isInversion = true`.
+**反向 FVG**：当价格完全回补一个 FVG 并收在其另一侧之外时，缺口极性反转。看涨 FVG 变成看跌水平，反之亦然。`isInversion = true`。
 
-**Minimum size filter**: Gaps smaller than `fvgMinBodyRatio × ATR` are discarded as noise.
+**最小尺寸过滤**：小于 `fvgMinBodyRatio × ATR` 的缺口作为噪声丢弃。
 
-### Strengths
-- Fill fraction tracking shows partial fills — a 30%-filled FVG is still a valid target
-- Inversion detection identifies gap-to-resistance and gap-to-support flips
+### 优势
+- 回补比例跟踪能显示部分回补 —— 已回补 30% 的 FVG 仍是有效目标
+- 反向检测能识别缺口从支撑变阻力、或从阻力变支撑
 
-### Limitations
-- Does not distinguish between "classic" FVG and "ICT macros" FVG at specific UTC times
-- No volume-weighting to identify which gaps are more likely to be filled
-
----
-
-## 8. Inversion FVG
-
-### ICT Definition
-When price completely fills a FVG and closes through the far side, the gap inverts. A bullish FVG that is fully filled and closes below its bottom becomes a bearish resistance level. This is called an Inversion FVG.
-
-### Implementation
-Detected within `analyzeFVG()` — when `fillFraction` reaches 1.0, the FVG is marked `isInversion = true` and retained in the dataset for overlay purposes.
+### 局限
+- 不区分"经典" FVG 与特定 UTC 时间的"ICT 宏观" FVG
+- 没有成交量加权来判断哪些缺口更可能被回补
 
 ---
 
-## 9. Premium / Discount / Equilibrium (PD Array)
+## 8. 反向 FVG（Inversion FVG）
 
-### ICT Definition
-- **Premium**: Price is above the 50% (equilibrium) of the current dealing range — expensive; look to sell
-- **Discount**: Price is below equilibrium — cheap; look to buy
-- **Equilibrium**: Price is at the 50% level — neutral; avoid entries
+### ICT 定义
+当价格完全回补一个 FVG 并收穿其另一侧时，缺口反转。一个看涨 FVG 被完全回补并收在其底部之下后，就变成看跌阻力位。这被称为反向 FVG。
 
-ICT teaches to buy in discount and sell in premium, aligning with the macro bias.
-
-### Algorithm (`pd-array.ts → analyzePdArray()`)
-
-1. **Dealing Range**: The high and low of the last N significant candles (using the same pivot high/low detection)
-2. **Equilibrium**: `(dealingRange.high + dealingRange.low) / 2`
-3. **Current Bias**: 
-   - `currentPrice > equilibrium + 1%` → premium
-   - `currentPrice < equilibrium - 1%` → discount
-   - Otherwise → equilibrium
-
-### Output
-`PdArrayResult` containing zones, equilibrium price, dealing range boundaries, and `currentBias`.
-
-### Usage in System
-- Injected into the system prompt for AI analysis
-- Boosts OB/FVG confidence when price is in a zone aligned with the bias
-- Shown in the footer bar and Intelligence Sheet
+### 实现
+在 `analyzeFVG()` 内检测 —— 当 `fillFraction` 达到 1.0 时，FVG 被标记 `isInversion = true`，并保留在数据集中用于图表叠加。
 
 ---
 
-## 10. Daily Bias
+## 9. 溢价 / 折价 / 均衡（PD Array）
 
-### ICT Definition
-The Daily Bias is the higher-timeframe direction set by the daily chart's structure. ICT teaches to only take trades in the direction of the daily bias — it acts as the HTF filter.
+### ICT 定义
+- **溢价（Premium）**：价格位于当前交易区间的 50%（均衡位）之上 —— 偏贵，考虑做空
+- **折价（Discount）**：价格位于均衡位之下 —— 偏便宜，考虑做多
+- **均衡（Equilibrium）**：价格处于 50% 位置 —— 中性，避免入场
 
-### Algorithm (`daily-bias.ts → analyzeDailyBias()`)
+ICT 教导在折价区买入、在溢价区卖出，并与宏观方向偏好保持一致。
 
-**Primary approach — Structure-based (0.55–0.88 strength)**:
-1. Run the same pivot detection on 1D candles
-2. If the last 3+ pivots form an HH/HL sequence → bullish bias (strength 0.55–0.75)
-3. If the last 3+ pivots form an LH/LL sequence → bearish bias (strength 0.55–0.75)
-4. Recent BOS confirmation boosts strength to 0.88
+### 算法（`pd-array.ts → analyzePdArray()`）
 
-**Fallback — SMA-based (capped at 0.20 strength)**:
-- If fewer than 6 daily candles or no clear pivot structure, use SMA(20) position as weak bias signal
-- Strength capped at 0.20 to prevent a shallow MA signal from dominating
+1. **交易区间**：最近 N 根重要 K 线的最高价和最低价（使用相同的摆动高低点检测）
+2. **均衡位**：`(dealingRange.high + dealingRange.low) / 2`
+3. **当前偏好**：
+   - `currentPrice > equilibrium + 1%` → 溢价
+   - `currentPrice < equilibrium - 1%` → 折价
+   - 其他 → 均衡
 
-**Evidence**: The `evidence[]` array is populated with human-readable bullets:
-- "3 consecutive bullish daily pivots"
-- "BOS bullish on daily: confirms direction"
+### 输出
+`PdArrayResult`，包含区域、均衡价格、交易区间边界以及 `currentBias`。
 
-### Usage in System
-- Feeds into `buildReport()` → applied to OB confidence scores (+0.12 aligned, -0.15 counter-trend)
-- Injected into system prompt for AI
-- Shown in footer and Intelligence Sheet
+### 在系统中的用途
+- 注入系统提示词供 AI 分析使用
+- 当价格处于与偏好一致的区域时，提高 OB/FVG 置信度
+- 显示在底栏和情报面板中
 
 ---
 
-## 11. SMT Divergence
+## 10. 日线偏好（Daily Bias）
 
-### ICT Definition
-SMT (Smart Money Tool) Divergence occurs when two correlated instruments (e.g., BTC and ETH, EUR/USD and GBP/USD) make divergent swing highs or lows. While one makes a new high, the correlated instrument fails to confirm. Institutions use one instrument to run the stops of the other.
+### ICT 定义
+日线偏好是由日线图结构设定的高周期方向。ICT 教导只顺着日线偏好方向交易 —— 它起到高周期过滤器的作用。
 
-### Algorithm (`smt.ts → analyzeSMT()`)
+### 算法（`daily-bias.ts → analyzeDailyBias()`）
 
-1. Align the two candle arrays by timestamp (handles different bar counts)
-2. Find recent swing highs and lows in both the primary and correlated series using ATR-based pivot detection
-3. Identify divergence patterns:
-   - **Bearish SMT**: Primary makes HH, correlated makes LH at approximately the same time window
-   - **Bullish SMT**: Primary makes LL, correlated makes HL at the same time window
-4. Compute confidence from:
-   - **Magnitude**: Log-scale price divergence between the two highs/lows (larger = more significant)
-   - **Timing score**: How close in bar-time the two diverging pivots occurred (closer = higher confidence)
-   - **Minimum threshold**: Divergences < 0.1% magnitude are rejected as noise
+**首选方法 —— 基于结构（强度 0.55–0.88）**：
+1. 在 1D K 线上运行相同的摆动点检测
+2. 若最近 3 个以上摆动点形成 HH/HL 序列 → 看涨偏好（强度 0.55–0.75）
+3. 若最近 3 个以上摆动点形成 LH/LL 序列 → 看跌偏好（强度 0.55–0.75）
+4. 近期出现 BOS 确认则强度提升到 0.88
 
-### Output
-`SmtDivergence`:
+**兜底方法 —— 基于 SMA（强度上限 0.20）**：
+- 若日线少于 6 根或没有清晰的摆动点结构，使用 SMA(20) 相对位置作为弱偏好信号
+- 强度上限 0.20，防止浅层的均线信号占据主导
+
+**证据**：`evidence[]` 数组填充人类可读的要点：
+- "3 个连续看涨日线摆动点"
+- "日线看涨 BOS：确认方向"
+
+### 在系统中的用途
+- 进入 `buildReport()` → 调整 OB 置信度（顺势 +0.12，逆势 -0.15）
+- 注入系统提示词供 AI 使用
+- 显示在底栏和情报面板中
+
+---
+
+## 11. SMT 背离
+
+### ICT 定义
+SMT（Smart Money Tool，聪明钱工具）背离发生在两个相关品种（如 BTC 与 ETH、EUR/USD 与 GBP/USD）形成方向不一致的摆动高点或低点时。一个创新高，而相关品种未能确认。机构利用一个品种扫掉另一个品种的止损。
+
+### 算法（`smt.ts → analyzeSMT()`）
+
+1. 按时间戳对齐两组 K 线（兼容柱数不同的情况）
+2. 用基于 ATR 的摆动点检测，在主品种和关联品种序列中找出最近的摆动高点和低点
+3. 识别背离形态：
+   - **看跌 SMT**：主品种形成 HH，关联品种在大致相同的时间窗口形成 LH
+   - **看涨 SMT**：主品种形成 LL，关联品种在相同时间窗口形成 HL
+4. 由以下因素计算置信度：
+   - **幅度**：两个高/低点之间的对数尺度价格背离（越大越显著）
+   - **时间分**：两个背离摆动点在柱时间上相隔多近（越近置信度越高）
+   - **最低阈值**：幅度小于 0.1% 的背离作为噪声拒绝
+
+### 输出
+`SmtDivergence`：
 - `detected: boolean`
 - `type: "bearish_smt" | "bullish_smt"`
-- `confidence: number` (0–1)
-- `time: number` — Unix timestamp of the divergence
+- `confidence: number`（0–1）
+- `time: number` —— 背离的 Unix 时间戳
 
-### Strengths
-- Magnitude and timing scoring filters out spurious correlations
-- Injected into both the system prompt and the confluence scoring engine
-- Correctly uses per-extreme prior comparison (`indexOf(ch/cl)`) — previously used `slice(0, -1)` which always fetched the second-to-last element, causing false SMT signals when both instruments moved in sync
+### 优势
+- 幅度与时间评分滤除了虚假相关
+- 同时注入系统提示词和共振评分引擎
+- 正确使用各极值各自的前一个值进行比较（`indexOf(ch/cl)`）—— 之前用 `slice(0, -1)` 总是取到倒数第二个元素，导致两个品种同步波动时产生虚假 SMT 信号
 
-### Limitations
-- Only detects one divergence type at a time (most recent wins)
-- Requires exactly two aligned instruments — does not handle basket divergence (EUR vs USD Index)
+### 局限
+- 一次只检测一种背离类型（最近的胜出）
+- 只支持两个对齐品种 —— 不支持一篮子背离（如 EUR 对美元指数）
 
 ---
 
-## 12. Draw on Liquidity (DOL)
+## 12. 流动性目标（Draw on Liquidity, DOL）
 
-### ICT Definition
-The Draw on Liquidity is the next price objective that smart money is targeting. ICT teaches that price is always moving from one liquidity pool to the next. Identifying the correct DOL is the primary skill of the SMC trader.
+### ICT 定义
+流动性目标是聪明钱瞄准的下一个价格目标。ICT 教导价格总是在一个流动性池与下一个流动性池之间移动。识别正确的 DOL 是 SMC 交易者的核心技能。
 
-### Algorithm (`report.ts → confluenceBoost() + draw target scoring`)
+### 算法（`report.ts → confluenceBoost() + 目标评分`）
 
-All potential targets are scored and ranked:
+所有潜在目标都会被评分并排序：
 
-**Candidate targets**:
-1. `nearestBSL` — closest unswept buy-side pool above price
-2. `nearestSSL` — closest unswept sell-side pool below price
-3. Each valid, unmitigated OB (up to 3)
-4. Each unfilled FVG (fill < 50%, up to 3)
+**候选目标**：
+1. `nearestBSL` —— 价格上方最近的未扫买方池
+2. `nearestSSL` —— 价格下方最近的未扫卖方池
+3. 每个有效且未消耗的 OB（最多 3 个）
+4. 每个未回补的 FVG（回补 < 50%，最多 3 个）
 
-**Scoring formula** for each target:
+**每个目标的评分公式**：
 ```
 baseScore = pool.score × proximity × biasScore
 finalScore = baseScore × confluenceMultiplier
 ```
 
-Where:
-- `proximity = 1 / (1 + |target - currentPrice| / currentPrice × 100)` — inverse distance
-- `biasScore = 1.5` if target direction matches bias, `0.8` otherwise
-- `confluenceMultiplier` additions:
-  - Nearby unmitigated OB within 0.5% → `+0.35 × ob.confidence`
-  - FVG confluence → `+0.20`
-  - Price in discount (bullish bias) or premium (bearish bias) → `+0.10`
-  - SMT detected → `+0.08`
+其中：
+- `proximity = 1 / (1 + |target - currentPrice| / currentPrice × 100)` —— 距离倒数
+- 若目标方向与偏好一致则 `biasScore = 1.5`，否则 `0.8`
+- `confluenceMultiplier` 加成：
+  - 0.5% 范围内存在未消耗的 OB → `+0.35 × ob.confidence`
+  - FVG 共振 → `+0.20`
+  - 价格处于折价（看涨偏好）或溢价（看跌偏好）→ `+0.10`
+  - 检测到 SMT → `+0.08`
 
-Targets are sorted descending by `finalScore`. The top 5 are returned as `draw[]`.
+目标按 `finalScore` 降序排序，前 5 个作为 `draw[]` 返回。
 
-### Evidence
-Each `DrawTarget` carries an `evidence[]` array listing which confluence factors contributed to its score, shown in the Intelligence Sheet.
-
----
-
-## 13. Session Analysis
-
-### ICT Definition
-ICT divides the trading day into sessions with distinct institutional behaviour:
-- **Asian Session (00:00–06:00 UTC)**: Range formation — institutions set the range for London to hunt
-- **London Open (06:00–08:00 UTC)**: Liquidity sweep — London often sweeps the Asian range first
-- **London Session (08:00–12:00 UTC)**: Primary expansion — the strongest directional move of the day
-- **NY Open (12:00–14:00 UTC)**: London close + NY continuation or reversal
-- **NY Session (14:00–17:00 UTC)**: Secondary expansion or retracement
-- **PM Session (17:00–20:00 UTC)**: Distribution — smart money unwinding
-
-### Implementation (`report.ts → deriveSessionState()`)
-
-Combines current UTC hour with structure context:
-- Hour 0–6 → "Asian Range Formation"
-- Hour 6–8 + bullish bias + discount → "London Liquidity Sweep (Bullish Setup)"
-- Hour 8–12 + expansion phase → "London Expansion — Bullish/Bearish"
-- Hour 12–14 → "NY Open / London Close"
-- Hour 14–17 + continuation phase → "NY Continuation — Bullish/Bearish"
-- Hour 17–20 → "PM Distribution"
-
-The session state is displayed as a badge in the dashboard header and Intelligence Sheet.
+### 证据
+每个 `DrawTarget` 带一个 `evidence[]` 数组，列出对该分数有贡献的共振因子，在情报面板中显示。
 
 ---
 
-## Configuration Reference (`config.ts`)
+## 13. 时段分析
 
-| Parameter | Value | Purpose |
+### ICT 定义
+ICT 把交易日划分为具有不同机构行为的时段：
+- **亚洲时段（00:00–06:00 UTC）**：形成区间 —— 机构设好区间供伦敦去猎杀
+- **伦敦开盘（06:00–08:00 UTC）**：流动性扫荡 —— 伦敦经常先扫掉亚洲区间
+- **伦敦时段（08:00–12:00 UTC）**：主要扩张 —— 全天最强的方向性行情
+- **纽约开盘（12:00–14:00 UTC）**：伦敦收盘 + 纽约延续或反转
+- **纽约时段（14:00–17:00 UTC）**：次级扩张或回撤
+- **午后时段（17:00–20:00 UTC）**：派发 —— 聪明钱平仓
+
+### 实现（`report.ts → deriveSessionState()`）
+
+结合当前 UTC 小时与结构上下文：
+- 0–6 点 → "亚洲区间形成"
+- 6–8 点 + 看涨偏好 + 折价 → "伦敦流动性扫荡（看涨形态）"
+- 8–12 点 + 扩张阶段 → "伦敦扩张 — 看涨/看跌"
+- 12–14 点 → "纽约开盘 / 伦敦收盘"
+- 14–17 点 + 延续阶段 → "纽约延续 — 看涨/看跌"
+- 17–20 点 → "午后派发"
+
+时段状态以徽标形式显示在仪表盘顶部栏和情报面板中。
+
+---
+
+## 配置参考（`config.ts`）
+
+| 参数 | 取值 | 用途 |
 |---|---|---|
-| `pivotLookback` | 5 (default), 2–5 per TF | Bars each side required to confirm a pivot |
-| `atrPeriod` | 14 (default), 6–14 per TF | ATR smoothing period for noise filter |
-| `equalLevelThreshold` | 0.001 (0.1%) | Price proximity to classify as equal highs/lows |
-| `obRequireFvg` | true | Order blocks need an associated FVG to qualify |
-| `fvgMinBodyRatio` | 0.5 | FVG must be at least 0.5× ATR in size |
-| `volumeSpikeMin.crypto` | 1.5× | Volume spike multiplier required for OB displacement |
-| `minTouches` | 2 (H1+), 1 (M15-) | Minimum pool touches to be counted |
-| `sessionWeights.overlap` | 1.5× | London/NY overlap pools get highest weighting |
-| `maxCandles` | 300 | Maximum OHLCV bars fetched per request |
-| `maxDailyCandles` | 60 | Daily bars fetched for HTF bias |
+| `pivotLookback` | 5（默认），各周期 2–5 | 确认一个摆动点所需的两侧柱数 |
+| `atrPeriod` | 14（默认），各周期 6–14 | 噪声过滤的 ATR 平滑周期 |
+| `equalLevelThreshold` | 0.001（0.1%） | 判定等高点/等低点的价格接近阈值 |
+| `obRequireFvg` | true | 订单块必须有关联 FVG 才算合格 |
+| `fvgMinBodyRatio` | 0.5 | FVG 尺寸至少为 0.5× ATR |
+| `volumeSpikeMin.crypto` | 1.5× | OB 位移所需的成交量放大倍数 |
+| `minTouches` | 2（H1+），1（M15-） | 池被计入所需的最小触碰次数 |
+| `sessionWeights.overlap` | 1.5× | 伦敦/纽约重叠时段的池权重最高 |
+| `maxCandles` | 300 | 每次请求拉取的最大 OHLCV 根数 |
+| `maxDailyCandles` | 60 | 用于高周期偏好的日线根数 |

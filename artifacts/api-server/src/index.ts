@@ -2,7 +2,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { binanceWs } from "./lib/realtime/binance-ws.js";
 import { forexWs } from "./lib/realtime/forex-ws.js";
-// Side-effect: wires candleClosed → SMC engine → cache → SSE broadcast
+// 副作用：把 candleClosed → SMC 引擎 → 缓存 → SSE 广播 串起来
 import "./lib/realtime/analysis-bridge.js";
 import { createSmcMcpServer } from "./lib/mcp/index.js";
 import { TradeSettlementService } from "./lib/services/TradeSettlementService.js";
@@ -29,17 +29,16 @@ const server = app.listen(port, (err) => {
 
   logger.info({ port }, "Server listening");
 
-  // Subscribe to Binance WebSocket for the default crypto symbol on startup
+  // 启动时为默认加密货币品种订阅 Binance WebSocket
   binanceWs.subscribe("BTCUSDT", ["1m", "5m", "15m", "1h", "4h", "1d", "1w"]);
 
-  // Start forex real-time for the default pair (Finnhub WS or Yahoo polling)
+  // 为默认外汇对启动实时数据（Finnhub WS 或 Yahoo 轮询）
   forexWs.subscribe("EURUSD=X", ["1m", "5m", "15m", "1h", "4h", "1d", "1w"]);
 });
 
-// ── Trade Auto-Settlement ────────────────────────────────────────────────────
-// Only start the settlement daemon when a database is configured. Without one
-// it would throw every poll cycle; skipping it keeps the demo log clean and
-// the SMC engine / AI agents / chart all work without it.
+// ── 交易自动结算 ──────────────────────────────────────────────────────────────
+// 只有在配置了数据库时才启动结算守护进程。否则每个轮询周期都会抛错；
+// 跳过它能让演示日志保持干净，且 SMC 引擎 / AI 智能体 / 图表 都不依赖它。
 
 const settlementService = new TradeSettlementService();
 if (process.env.DATABASE_URL) {
@@ -48,7 +47,7 @@ if (process.env.DATABASE_URL) {
   logger.info("TradeSettlementService skipped — no DATABASE_URL configured");
 }
 
-// ── MCP Server (external AI agent access) ────────────────────────────────────
+// ── MCP 服务（供外部 AI 智能体访问） ─────────────────────────────────────────
 
 const mcpPort = Number(process.env.MCP_PORT || 3002);
 
@@ -70,7 +69,7 @@ mcpServer
     logger.error({ err, port: mcpPort }, "MCP server failed to start — AI agent access unavailable");
   });
 
-// ── Graceful shutdown ─────────────────────────────────────────────────────────
+// ── 优雅关闭 ──────────────────────────────────────────────────────────────────
 
 function shutdown(signal: string) {
   logger.info({ signal }, "Shutting down");
@@ -82,7 +81,7 @@ function shutdown(signal: string) {
     logger.info("Server closed");
     process.exit(0);
   });
-  // Force exit after 5s if graceful shutdown hangs
+  // 若优雅关闭卡住，5 秒后强制退出
   setTimeout(() => {
     logger.warn("Forced shutdown after timeout");
     process.exit(1);

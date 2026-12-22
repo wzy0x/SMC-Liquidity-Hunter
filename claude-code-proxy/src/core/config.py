@@ -1,14 +1,14 @@
 import os
 import sys
 
-# Configuration
+# 配置
 class Config:
     def __init__(self):
         self.openai_api_key = os.environ.get("OPENAI_API_KEY")
         if not self.openai_api_key:
             raise ValueError("OPENAI_API_KEY not found in environment variables")
         
-        # Add Anthropic API key for client validation
+        # 添加用于客户端校验的 Anthropic API 密钥
         self.anthropic_api_key = os.environ.get("ANTHROPIC_API_KEY")
         if not self.anthropic_api_key:
             print("Warning: ANTHROPIC_API_KEY not set. Client API key validation will be disabled.")
@@ -21,49 +21,49 @@ class Config:
         self.max_tokens_limit = int(os.environ.get("MAX_TOKENS_LIMIT", "4096"))
         self.min_tokens_limit = int(os.environ.get("MIN_TOKENS_LIMIT", "100"))
         
-        # Connection settings
+        # 连接设置
         self.request_timeout = int(os.environ.get("REQUEST_TIMEOUT", "90"))
         self.max_retries = int(os.environ.get("MAX_RETRIES", "2"))
         
-        # Model settings - BIG and SMALL models
+        # 模型设置 —— BIG 与 SMALL 模型
         self.big_model = os.environ.get("BIG_MODEL", "gpt-4o")
         self.middle_model = os.environ.get("MIDDLE_MODEL", self.big_model)
         self.small_model = os.environ.get("SMALL_MODEL", "gpt-4o-mini")
         
     def validate_api_key(self):
-        """Basic API key validation"""
+        """基础 API 密钥校验"""
         if not self.openai_api_key:
             return False
-        # Basic format check for OpenAI API keys
+        # OpenAI API 密钥的基本格式检查
         if not self.openai_api_key.startswith('sk-'):
             return False
         return True
         
     def validate_client_api_key(self, client_api_key):
-        """Validate client's Anthropic API key"""
-        # If no ANTHROPIC_API_KEY is set in environment, skip validation
+        """校验客户端的 Anthropic API 密钥"""
+        # 环境变量中未设置 ANTHROPIC_API_KEY 时跳过校验
         if not self.anthropic_api_key:
             return True
             
-        # Check if the client's API key matches the expected value
+        # 检查客户端提供的 API 密钥是否与预期值一致
         return client_api_key == self.anthropic_api_key
     
     def get_custom_headers(self):
-        """Get custom headers from environment variables"""
+        """从环境变量读取自定义请求头"""
         custom_headers = {}
         
-        # Get all environment variables
+        # 获取全部环境变量
         env_vars = dict(os.environ)
         
-        # Find CUSTOM_HEADER_* environment variables
+        # 查找 CUSTOM_HEADER_* 环境变量
         for env_key, env_value in env_vars.items():
             if env_key.startswith('CUSTOM_HEADER_'):
-                # Convert CUSTOM_HEADER_KEY to Header-Key
-                # Remove 'CUSTOM_HEADER_' prefix and convert to header format
+                # 把 CUSTOM_HEADER_KEY 转换为 Header-Key
+                # 去掉 'CUSTOM_HEADER_' 前缀并转为请求头格式
                 header_name = env_key[14:]  # Remove 'CUSTOM_HEADER_' prefix
                 
                 if header_name:  # Make sure it's not empty
-                    # Convert underscores to hyphens for HTTP header format
+                    # 下划线转连字符，符合 HTTP 请求头格式
                     header_name = header_name.replace('_', '-')
                     custom_headers[header_name] = env_value
         

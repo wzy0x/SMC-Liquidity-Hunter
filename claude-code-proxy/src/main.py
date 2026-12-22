@@ -39,7 +39,7 @@ def main():
         print(f"  Claude sonnet/opus models -> {config.big_model}")
         sys.exit(0)
 
-    # Configuration summary
+    # 配置摘要
     print("🚀 Claude-to-OpenAI API Proxy v1.0.0")
     print(f"✅ Configuration loaded successfully")
     print(f"   OpenAI Base URL: {config.openai_base_url}")
@@ -52,15 +52,15 @@ def main():
     print(f"   Client API Key Validation: {'Enabled' if config.anthropic_api_key else 'Disabled'}")
     print("")
 
-    # Parse log level - extract just the first word to handle comments
+    # 解析日志级别 —— 只取第一个词，兼容带注释的写法
     log_level = config.log_level.split()[0].lower()
     
-    # Validate and set default if invalid
+    # 校验，无效则设默认值
     valid_levels = ['debug', 'info', 'warning', 'error', 'critical']
     if log_level not in valid_levels:
         log_level = 'info'
 
-    # Start server
+    # 启动服务
     uvicorn.run(
         "src.main:app",
         host=config.host,

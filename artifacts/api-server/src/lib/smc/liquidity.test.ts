@@ -1,18 +1,18 @@
 /**
- * Unit tests for the liquidity pool analyzer.
+ * 流动性池分析器的单元测试。
  *
- * Run with:
+ * 运行方式：
  *   npx tsx artifacts/api-server/src/lib/smc/liquidity.test.ts
  *
- * Tests:
- *   1. BSL pools from local swing highs
- *   2. SSL pools from local swing lows
- *   3. Swept pool detection
- *   4. Unswept pool probability scoring
- *   5. Nearest BSL / SSL identification
- *   6. Session assignment
- *   7. Short dataset handling
- *   8. Empty dataset handling
+ * 测试项：
+ *   1. 来自局部摆动高点的 BSL 池
+ *   2. 来自局部摆动低点的 SSL 池
+ *   3. 已扫池检测
+ *   4. 未扫池概率评分
+ *   5. 最近 BSL / SSL identification
+ *   6. 时段归属
+ *   7. 短数据集 handling
+ *   8. 空数据集处理
  */
 
 import { analyzeLiquidity } from "./liquidity.js";
@@ -35,14 +35,14 @@ function candle(time: number, o: number, h: number, l: number, c: number, vol = 
   return { time, open: o, high: h, low: l, close: c, volume: vol };
 }
 
-// ── Test runner ────────────────────────────────────────────────────────────────
+// ── 测试运行器 ────────────────────────────────────────────────────────────────
 
 async function run() {
   console.log("Liquidity analyzer test\n");
 
-  // ── 1. BSL pools from local highs ────────────────────────────────────────
-  console.log("1. BSL pools from local swing highs");
-  // Create candles with clear swing highs
+  // ── 1. 来自局部高点的 BSL 池 ────────────────────────────────────────
+  console.log("1. 来自局部摆动高点的 BSL 池");
+  // 构造带清晰摆动高点的 K 线
   const bslCandles: Candle[] = [
     candle(1700000000, 100, 105,  98, 101),
     candle(1700003600, 101, 103,  99, 102),
@@ -59,8 +59,8 @@ async function run() {
   const bslPools = bslResult.pools.filter(p => p.type === "BSL");
   assert(bslPools.length > 0, `BSL pools found (got ${bslPools.length})`);
 
-  // ── 2. SSL pools from local lows ──────────────────────────────────────────
-  console.log("\n2. SSL pools from local swing lows");
+  // ── 2. 来自局部低点的 SSL 池 ──────────────────────────────────────────
+  console.log("\n2. 来自局部摆动低点的 SSL 池");
   const sslCandles: Candle[] = [
     candle(1700000000, 200, 202, 195, 198),
     candle(1700003600, 198, 200, 194, 196),
@@ -77,30 +77,30 @@ async function run() {
   const sslPools = sslResult.pools.filter(p => p.type === "SSL");
   assert(sslPools.length > 0, `SSL pools found (got ${sslPools.length})`);
 
-  // ── 3. Swept vs unswept ───────────────────────────────────────────────────
-  console.log("\n3. Swept pool detection");
+  // ── 3. 已扫 vs 未扫 ───────────────────────────────────────────────────
+  console.log("\n3. 已扫池检测");
   const sweptPools = bslResult.pools.filter(p => p.wasSwept);
   const unsweptPools = bslResult.pools.filter(p => !p.wasSwept);
   assert(sweptPools.length > 0 || unsweptPools.length > 0,
     `swept: ${sweptPools.length}, unswept: ${unsweptPools.length}`);
 
-  // Swept pools should have sweptAt timestamp set
+  // 已扫的池应设置了 sweptAt 时间戳
   for (const p of sweptPools) {
     assert(p.sweptAt !== null, `swept pool at ${p.price} has sweptAt timestamp`);
     assert(p.probabilityOfSweep === 0, `swept pool has 0 future probability`);
   }
 
-  // ── 4. Unswept pool probability of sweep ──────────────────────────────────
-  console.log("\n4. Unswept pool probability scoring");
+  // ── 4. 未扫池的扫荡概率 ──────────────────────────────────
+  console.log("\n4. 未扫池概率评分");
   for (const p of unsweptPools) {
     assert(p.probabilityOfSweep > 0 && p.probabilityOfSweep <= 0.95,
       `unswept pool probability in (0, 0.95]: ${p.probabilityOfSweep.toFixed(3)}`);
   }
 
-  // ── 5. Nearest BSL / SSL ──────────────────────────────────────────────────
+  // ── 5. 最近 BSL / SSL ──────────────────────────────────────────────────
   console.log("\n5. Nearest BSL / SSL");
-  // BSL above current price, SSL below.  Pool may be swept or absent — just
-  // check that the fields are either an object or null.
+  // BSL 在当前价上方，SSL 在下方。池可能已被扫或不存在 —— 只需
+  // 检查这些字段是对象或 null 即可。
   const currentBslPrice = bslCandles[bslCandles.length - 1].close;
   if (bslResult.nearestBSL) {
     assert(bslResult.nearestBSL.price > currentBslPrice,
@@ -119,14 +119,14 @@ async function run() {
     passed++;
   }
 
-  // ── 6. Session assignment ─────────────────────────────────────────────────
+  // ── 6. 时段归属 ─────────────────────────────────────────────────
   console.log("\n6. Session assignment");
   for (const p of bslResult.pools) {
     assert(p.session !== null && typeof p.session === "string",
       `pool has session: ${p.session}`);
   }
 
-  // ── 7. Pool type exclusivity ──────────────────────────────────────────────
+  // ── 7. 池类型互斥 ──────────────────────────────────────────────
   console.log("\n7. Pool type integrity");
   for (const p of bslResult.pools) {
     assert(["BSL", "SSL", "EQH", "EQL"].includes(p.type),
@@ -135,12 +135,12 @@ async function run() {
     assert(p.touches >= 1, `at least 1 touch: ${p.touches}`);
   }
 
-  // ── 8. Pools are top-scored ───────────────────────────────────────────────
+  // ── 8. 池按分数排序 ───────────────────────────────────────────────
   console.log("\n8. Pool result ordering");
-  // Result should return at most the top 20 pools by score
+  // 结果最多返回按评分排序的前 20 个池
   assert(bslResult.pools.length <= 20, `pools limited to 20 (got ${bslResult.pools.length})`);
 
-  // ── 9. Short dataset ──────────────────────────────────────────────────────
+  // ── 9. 短数据集 ──────────────────────────────────────────────────────
   console.log("\n9. Short dataset");
   const shortCandles: Candle[] = [
     candle(1700000000, 100, 102, 98, 101),
@@ -148,13 +148,13 @@ async function run() {
     candle(1700007200, 102, 104, 100, 103),
   ];
   const shortResult = analyzeLiquidity(shortCandles, "4h", "crypto");
-  // With only 3 candles, the window is floor(3/4) = 0, so no pool window
-  // Should not crash
+  // 只有 3 根 K 线时，窗口为 floor(3/4) = 0，因此没有池窗口
+  // 不应崩溃
   assert(Array.isArray(shortResult.pools), "short dataset returns pools array");
   assert(shortResult.nearestBSL === null || shortResult.nearestBSL !== undefined,
     "short dataset nearest BSL is null or object");
 
-  // ── Summary ────────────────────────────────────────────────────────────────
+  // ── 汇总 ────────────────────────────────────────────────────────────────
   console.log(`\n${"─".repeat(50)}`);
   console.log(`${passed} passed, ${failed} failed`);
   if (failed > 0) process.exitCode = 1;

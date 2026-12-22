@@ -48,17 +48,17 @@ export function formatTime(timestamp: number): string {
 }
 
 /**
- * Format a price for any asset class.
- * Crypto: 63163.22 (no $)
- * Forex:  1.14403
- * Stock:  187.42
+ * 为任意资产类别格式化价格。
+ * 加密货币：63163.22（不带 $）
+ * 外汇：    1.14403
+ * 股票：    187.42
  */
 export function fmtAssetPrice(price: number | string, assetClass: string): string {
   const p = typeof price === "string" ? parseFloat(price) : price;
   if (assetClass === "FOREX") {
     return formatPrice(p, "forex");
   }
-  // Crypto and stocks: just format with appropriate decimals
+  // 加密货币和股票：按合适小数位格式化即可
   if (assetClass === "CRYPTO" || assetClass === "STOCK") {
     if (p > 1000) {
       return new Intl.NumberFormat("en-US", {
@@ -75,8 +75,8 @@ export function fmtAssetPrice(price: number | string, assetClass: string): strin
 }
 
 /**
- * Format an ISO timestamp to a clean readable string.
- * e.g. "Jul 5 15:37 UTC"
+ * 把 ISO 时间戳格式化为干净可读的字符串。
+ * 如 "Jul 5 15:37 UTC"
  */
 export function formatTimestamp(iso: string): string {
   try {
@@ -96,7 +96,7 @@ export function formatTimestamp(iso: string): string {
 }
 
 /**
- * Relative time string. e.g. "2h ago", "3d ago", "just now"
+ * 相对时间字符串。如 "2h ago"、"3d ago"、"just now"
  */
 export function formatRelativeTime(iso: string): string {
   try {

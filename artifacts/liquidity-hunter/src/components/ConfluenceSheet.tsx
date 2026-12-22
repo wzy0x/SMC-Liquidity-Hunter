@@ -6,7 +6,7 @@ import {
 import type { SmcReport } from "@workspace/api-client-react";
 import { BiasChip } from "@/components/ui/bias-chip";
 import { ConfBar } from "@/components/ui/conf-bar";
-import { fmtPrice, getBias, getConfidence, TF_LABEL_MAP, TF_WEIGHT, type Market } from "@/lib/smc-display";
+import { biasLabel, fmtPrice, getBias, getConfidence, TF_LABEL_MAP, TF_WEIGHT, type Market } from "@/lib/smc-display";
 
 type CascadeInfo = {
   roles: Record<string, string>;
@@ -33,7 +33,7 @@ function Section({ title, icon: Icon, children }: { title: string; icon: React.E
   );
 }
 
-/* ─── Multi-TF trade setup synthesis ─── */
+/* ─── 多周期交易方案综合 ─── */
 function deriveMultiTfSetup(
   sortedReports: Array<{ tf: string; report: SmcReport; role: string }>,
   anchorBias: string,
@@ -42,10 +42,10 @@ function deriveMultiTfSetup(
   const direction = anchorBias === "bullish" ? "long" : anchorBias === "bearish" ? "short" : null;
   if (!direction) return null;
 
-  /* Entry zone from ENTRY TRIGGER (lowest TF) */
-  const entryItem = [...sortedReports].reverse().find(r => r.role === "ENTRY TRIGGER") ?? sortedReports[sortedReports.length - 1];
-  const confirmItem = sortedReports.find(r => r.role === "CONFIRMATION") ?? sortedReports[Math.floor(sortedReports.length / 2)];
-  const anchorItem  = sortedReports.find(r => r.role === "BIAS SETTER") ?? sortedReports[0];
+  /* 入场区取自 入场触发周期（最低周期） */
+  const entryItem = [...sortedReports].reverse().find(r => r.role === "入场触发") ?? sortedReports[sortedReports.length - 1];
+  const confirmItem = sortedReports.find(r => r.role === "确认") ?? sortedReports[Math.floor(sortedReports.length / 2)];
+  const anchorItem  = sortedReports.find(r => r.role === "定方向") ?? sortedReports[0];
 
   const entryReport   = entryItem.report;
   const confirmReport = confirmItem.report;
@@ -67,10 +67,10 @@ function deriveMultiTfSetup(
     if (ob) {
       entryLow = Math.min(ob.proximal, ob.distal);
       entryHigh = Math.max(ob.proximal, ob.distal);
-      entrySource = ob.hasFvg ? "OB + FVG (entry TF)" : `Order Block (${TF_LABEL_MAP[entryItem.tf]})`;
+      entrySource = ob.hasFvg ? "OB + FVG（入场周期）" : `订单块（${TF_LABEL_MAP[entryItem.tf]}）`;
     } else if (fvg) {
       entryLow = fvg.bottom; entryHigh = fvg.top;
-      entrySource = `FVG (${TF_LABEL_MAP[entryItem.tf]})`;
+      entrySource = `FVG（${TF_LABEL_MAP[entryItem.tf]}）`;
     }
   } else {
     const ob = liveOBs.filter(ob => ob.type === "bearish" && ob.proximal > currentPrice)
@@ -80,31 +80,31 @@ function deriveMultiTfSetup(
     if (ob) {
       entryLow = Math.min(ob.proximal, ob.distal);
       entryHigh = Math.max(ob.proximal, ob.distal);
-      entrySource = ob.hasFvg ? "OB + FVG (entry TF)" : `Order Block (${TF_LABEL_MAP[entryItem.tf]})`;
+      entrySource = ob.hasFvg ? "OB + FVG（入场周期）" : `订单块（${TF_LABEL_MAP[entryItem.tf]}）`;
     } else if (fvg) {
       entryLow = fvg.bottom; entryHigh = fvg.top;
-      entrySource = `FVG (${TF_LABEL_MAP[entryItem.tf]})`;
+      entrySource = `FVG（${TF_LABEL_MAP[entryItem.tf]}）`;
     }
   }
 
-  /* SL from entry TF liquidity */
+  /* 止损取自入场周期的流动性 */
   let stopLoss: number | null = null;
   let slSource = "";
   if (direction === "long") {
     const ssl = entryReport.liquidity.nearestSSL?.price;
-    if (ssl && ssl < currentPrice) { stopLoss = ssl * 0.9995; slSource = `Below SSL (${TF_LABEL_MAP[entryItem.tf]})`; }
-    else if (entryLow !== null)     { stopLoss = entryLow * 0.9985; slSource = "Below entry zone"; }
+    if (ssl && ssl < currentPrice) { stopLoss = ssl * 0.9995; slSource = `SSL 下方（${TF_LABEL_MAP[entryItem.tf]}）`; }
+    else if (entryLow !== null)     { stopLoss = entryLow * 0.9985; slSource = "入场区下方"; }
   } else {
     const bsl = entryReport.liquidity.nearestBSL?.price;
-    if (bsl && bsl > currentPrice) { stopLoss = bsl * 1.0005; slSource = `Above BSL (${TF_LABEL_MAP[entryItem.tf]})`; }
-    else if (entryHigh !== null)    { stopLoss = entryHigh * 1.0015; slSource = "Above entry zone"; }
+    if (bsl && bsl > currentPrice) { stopLoss = bsl * 1.0005; slSource = `BSL 上方（${TF_LABEL_MAP[entryItem.tf]}）`; }
+    else if (entryHigh !== null)    { stopLoss = entryHigh * 1.0015; slSource = "入场区上方"; }
   }
 
-  /* TP1 from CONFIRMATION TF draw, TP2 from BIAS SETTER TF draw */
+  /* TP1 取自 确认周期 的目标，TP2 取自 定方向周期 的目标 */
   const tp1 = confirmReport.draw[0] ?? entryReport.draw[0] ?? null;
   const tp2 = anchorReport.draw[0] ?? confirmReport.draw[1] ?? null;
 
-  /* R:R */
+  /* 盈亏比 */
   let rrRatio: number | null = null;
   if (entryLow !== null && entryHigh !== null && stopLoss !== null && tp1 !== null) {
     const mid = (entryLow + entryHigh) / 2;
@@ -113,7 +113,7 @@ function deriveMultiTfSetup(
     if (risk > 0) rrRatio = reward / risk;
   }
 
-  /* Multi-TF confluence checklist */
+  /* 多周期共振检查清单 */
   const htfAligned = getBias(anchorReport) === anchorBias;
   const mtfAligned = getBias(confirmReport) === anchorBias;
   const ltfAligned = getBias(entryReport) === anchorBias;
@@ -127,12 +127,12 @@ function deriveMultiTfSetup(
   const smtSupports = sortedReports.some(r => r.report.smt?.detected);
 
   const checklist = [
-    { label: `HTF (${TF_LABEL_MAP[anchorItem.tf]}) trend aligned`,    pass: htfAligned },
-    { label: `MTF (${TF_LABEL_MAP[confirmItem.tf]}) confirms direction`, pass: mtfAligned },
-    { label: `LTF (${TF_LABEL_MAP[entryItem.tf]}) shows entry POI`,   pass: ltfAligned && hasEntryPoi },
-    { label: `Price in ${direction === "long" ? "discount" : "premium"} zone`, pass: correctPdZone },
-    { label: "Clear HTF liquidity draw",                             pass: hasDraw },
-    { label: "SMT divergence supports trade",                        pass: smtSupports },
+    { label: `高周期 (${TF_LABEL_MAP[anchorItem.tf]}) 趋势一致`,    pass: htfAligned },
+    { label: `中周期 (${TF_LABEL_MAP[confirmItem.tf]}) 确认方向`, pass: mtfAligned },
+    { label: `低周期 (${TF_LABEL_MAP[entryItem.tf]}) 出现入场兴趣区`,   pass: ltfAligned && hasEntryPoi },
+    { label: `价格处于${direction === "long" ? "折价" : "溢价"}区`, pass: correctPdZone },
+    { label: "高周期流动性目标清晰",                             pass: hasDraw },
+    { label: "SMT 背离支持该交易",                        pass: smtSupports },
   ];
 
   const passCount = checklist.filter(c => c.pass).length;
@@ -152,7 +152,7 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
 
   const { anchorTf, anchorBias, roles } = cascade;
 
-  /* Sort high → low weight */
+  /* 按权重从高到低排序 */
   const sortedReports = [...reports]
     .sort((a, b) => (TF_WEIGHT[b.tf] ?? 0) - (TF_WEIGHT[a.tf] ?? 0))
     .map(r => ({ ...r, role: roles[r.tf] ?? "" }));
@@ -176,36 +176,36 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
     anchorBias === "bearish" ? "text-destructive" : "text-primary";
 
   function buildPlan(): string {
-    if (!setup) return "No trade setup derived.";
+    if (!setup) return "未推导出交易方案。";
     const hr = "═".repeat(48);
     const ts = new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
-    const dir = setup.direction === "long" ? "▲ LONG" : "▼ SHORT";
+    const dir = setup.direction === "long" ? "▲ 做多" : "▼ 做空";
     const fp = (n: number | null) => n != null ? fmtPrice(n, market) : "—";
 
     return [
       hr,
-      "  SMC PULSE PREDICT — Multi-TF Confluence Plan",
+      "  SMC PULSE PREDICT —— 多周期共振方案",
       `  ${symbol} · ${ts}`,
       hr,
-      `  Direction : ${dir}`,
-      `  Grade     : ${setup.grade === "wait" ? "WAIT FOR SETUP" : `GRADE ${setup.grade}`}`,
-      `  Confluence: ${setup.passCount}/6 checks passed`,
+      `  方向     : ${dir}`,
+      `  评级     : ${setup.grade === "wait" ? "等待形态" : `${setup.grade} 级`}`,
+      `  共振     : ${setup.passCount}/6 项检查通过`,
       "",
-      `  Anchor (${TF_LABEL_MAP[setup.anchorTf]}) Bias : ${anchorBias.toUpperCase()}`,
-      `  Confirm (${TF_LABEL_MAP[setup.confirmTf]}) Bias: ${getBias(sortedReports.find(r => r.tf === setup.confirmTf)!.report).toUpperCase()}`,
-      `  Entry   (${TF_LABEL_MAP[setup.entryTf]})  Bias: ${getBias(sortedReports.find(r => r.tf === setup.entryTf)!.report).toUpperCase()}`,
+      `  锚点 (${TF_LABEL_MAP[setup.anchorTf]}) 偏好 : ${biasLabel(anchorBias)}`,
+      `  确认 (${TF_LABEL_MAP[setup.confirmTf]}) 偏好 : ${biasLabel(getBias(sortedReports.find(r => r.tf === setup.confirmTf)!.report))}`,
+      `  入场 (${TF_LABEL_MAP[setup.entryTf]})  偏好 : ${biasLabel(getBias(sortedReports.find(r => r.tf === setup.entryTf)!.report))}`,
       "",
-      "  ENTRY ZONE",
-      `  Source: ${setup.entrySource}`,
-      `  Low   : ${fp(setup.entryLow)}`,
-      `  High  : ${fp(setup.entryHigh)}`,
+      "  入场区",
+      `  来源  : ${setup.entrySource}`,
+      `  下限  : ${fp(setup.entryLow)}`,
+      `  上限  : ${fp(setup.entryHigh)}`,
       "",
-      `  STOP LOSS : ${fp(setup.stopLoss)}  (${setup.slSource})`,
-      `  TP1       : ${setup.tp1 ? fp(setup.tp1.price) + " · " + setup.tp1.label : "—"}`,
-      `  TP2       : ${setup.tp2 ? fp(setup.tp2.price) + " · " + setup.tp2.label : "—"}`,
-      setup.rrRatio != null ? `  R:R       : 1 : ${setup.rrRatio.toFixed(2)}` : "",
+      `  止损      : ${fp(setup.stopLoss)}  (${setup.slSource})`,
+      `  止盈1     : ${setup.tp1 ? fp(setup.tp1.price) + " · " + setup.tp1.label : "—"}`,
+      `  止盈2     : ${setup.tp2 ? fp(setup.tp2.price) + " · " + setup.tp2.label : "—"}`,
+      setup.rrRatio != null ? `  盈亏比    : 1 : ${setup.rrRatio.toFixed(2)}` : "",
       "",
-      "  MULTI-TF CHECKLIST",
+      "  多周期检查清单",
       ...setup.checklist.map(c => `  ${c.pass ? "✓" : "✗"} ${c.label}`),
       hr,
     ].join("\n");
@@ -235,23 +235,23 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
             <div className="flex items-center gap-2 mb-1">
               <Layers className="w-4 h-4 text-primary" />
               <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                Multi-TF Confluence Analysis
+                多周期共振分析
               </span>
             </div>
             <div className={`text-lg font-bold tracking-tight ${anchorColor}`}>
-              {anchorBias === "bullish" ? "BULLISH CASCADE" :
-               anchorBias === "bearish" ? "BEARISH CASCADE" : "MIXED CONDITIONS"}
+              {anchorBias === "bullish" ? "看涨级联" :
+               anchorBias === "bearish" ? "看跌级联" : "信号混杂"}
             </div>
             <div className="flex items-center gap-2 mt-1">
               <span className="text-xs text-muted-foreground">{symbol}</span>
               <span className="text-[10px] px-2 py-0.5 rounded-sm font-bold border
                 bg-[hsl(var(--primary))]/10 border-primary/30 text-primary">
-                {aligned} aligned · {counter} counter
+                {aligned} 顺势 · {counter} 逆势
               </span>
               {fullyAligned && (
                 <span className="text-[10px] px-2 py-0.5 rounded-sm font-bold border
                   bg-[hsl(var(--bullish))]/15 border-[hsl(var(--bullish))]/30 text-[hsl(var(--bullish))]">
-                  FULL CASCADE ✓
+                  完全级联 ✓
                 </span>
               )}
             </div>
@@ -265,7 +265,7 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6 font-mono">
 
           {/* 1. Cascade Flow */}
-          <Section title="Cascade Flow" icon={Activity}>
+          <Section title="级联流程" icon={Activity}>
             <div className="flex items-center gap-2 flex-wrap">
               {sortedReports.map(({ tf, report, role }, i) => {
                 const bias      = getBias(report);
@@ -284,14 +284,14 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
                       <div className="flex items-center gap-1.5 mb-1">
                         {isAnchor && <span className="text-[9px] opacity-70">⚓</span>}
                         <span className="text-xs font-bold">{TF_LABEL_MAP[tf] ?? tf.toUpperCase()}</span>
-                        <span className="text-[9px] opacity-60 font-medium uppercase">{role.replace("BIAS SETTER", "BIAS").replace("ENTRY TRIGGER", "ENTRY").replace("CONFIRMATION", "CONF")}</span>
+                        <span className="text-[9px] opacity-60 font-medium uppercase">{role}</span>
                       </div>
                       <BiasChip bias={bias} />
                       <div className="mt-1.5">
                         <div className="w-full h-1 bg-black/20 rounded-full overflow-hidden">
                           <div className="h-full bg-current rounded-full opacity-60" style={{ width: `${conf}%` }} />
                         </div>
-                        <span className="text-[9px] opacity-60">Conf {conf}%</span>
+                        <span className="text-[9px] opacity-60">置信度 {conf}%</span>
                       </div>
                     </div>
                     {i < sortedReports.length - 1 && (
@@ -304,7 +304,7 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
           </Section>
 
           {/* 2. Per-TF Breakdown */}
-          <Section title="Per-Timeframe Breakdown" icon={BarChart2}>
+          <Section title="各周期明细" icon={BarChart2}>
             <div className="space-y-3">
               {sortedReports.map(({ tf, report, role }) => {
                 const bias      = getBias(report);
@@ -330,7 +330,7 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
                         <span className="text-xs font-bold">{TF_LABEL_MAP[tf] ?? tf.toUpperCase()}</span>
                         <span className="text-[10px] text-muted-foreground uppercase tracking-wider">{role}</span>
                         {!isAligned && tf !== anchorTf && (
-                          <span className="text-[10px] text-yellow-400 font-bold">⚠ Counter-trend</span>
+                          <span className="text-[10px] text-yellow-400 font-bold">⚠ 逆势</span>
                         )}
                       </div>
                       <div className="flex items-center gap-2">
@@ -341,18 +341,18 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
                     {/* TF body */}
                     <div className="px-3 py-2.5 grid grid-cols-2 gap-x-6 gap-y-1.5 text-[11px]">
                       <div>
-                        <span className="text-muted-foreground">Structure: </span>
+                        <span className="text-muted-foreground">结构：</span>
                         <span className={bias === "bullish" ? "text-[hsl(var(--bullish))]" : bias === "bearish" ? "text-destructive" : "text-primary"}>
                           {report.structure.trend.toUpperCase()}
                         </span>
                       </div>
                       <div>
-                        <span className="text-muted-foreground">Confidence: </span>
+                        <span className="text-muted-foreground">置信度：</span>
                         <span className="text-foreground">{conf}%</span>
                       </div>
                       {lastBreak && (
                         <div>
-                          <span className="text-muted-foreground">Last break: </span>
+                          <span className="text-muted-foreground">最近突破：</span>
                           <span className={lastBreak.direction === "bullish" ? "text-[hsl(var(--bullish))]" : "text-destructive"}>
                             {lastBreak.type} {lastBreak.direction === "bullish" ? "▲" : "▼"}
                           </span>
@@ -360,18 +360,18 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
                       )}
                       {draw && (
                         <div>
-                          <span className="text-muted-foreground">Draw target: </span>
+                          <span className="text-muted-foreground">目标位：</span>
                           <span className={draw.direction === "long" ? "text-[hsl(var(--bullish))]" : "text-destructive"}>
                             {fmtPrice(draw.price, market)}
                           </span>
                         </div>
                       )}
                       <div>
-                        <span className="text-muted-foreground">Active OBs: </span>
+                        <span className="text-muted-foreground">活跃 OB：</span>
                         <span className="text-foreground">{liveOBs.length}</span>
                       </div>
                       <div>
-                        <span className="text-muted-foreground">Open FVGs: </span>
+                        <span className="text-muted-foreground">未回补 FVG：</span>
                         <span className="text-foreground">{fvgs.length}</span>
                       </div>
                       {report.liquidity.nearestBSL && (
@@ -398,7 +398,7 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
 
           {/* 3. Trade Setup (multi-TF synthesized) */}
           {setup ? (
-            <Section title="Trade Setup Summary" icon={Target}>
+            <Section title="交易方案摘要" icon={Target}>
               <div className={`rounded-sm border p-4 space-y-4 ${
                 setup.direction === "long"  ? "border-[hsl(var(--bullish))]/30 bg-[hsl(var(--bullish))]/5" :
                 setup.direction === "short" ? "border-destructive/30 bg-destructive/5" :
@@ -413,7 +413,7 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
                     <span className={`text-sm font-bold uppercase ${
                       setup.direction === "long" ? "text-[hsl(var(--bullish))]" : "text-destructive"
                     }`}>
-                      {setup.direction === "long" ? "▲ LONG" : "▼ SHORT"}
+                      {setup.direction === "long" ? "▲ 做多" : "▼ 做空"}
                     </span>
                   </div>
                   <span className={`text-xs px-3 py-1 rounded-sm font-bold border ${
@@ -422,7 +422,7 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
                     setup.grade === "C" ? "bg-yellow-500/20 border-yellow-500/40 text-yellow-400" :
                     "bg-muted border-border text-muted-foreground"
                   }`}>
-                    {setup.grade === "wait" ? "WAIT FOR SETUP" : `GRADE ${setup.grade}`}
+                    {setup.grade === "wait" ? "等待形态" : `${setup.grade} 级`}
                   </span>
                 </div>
 
@@ -430,7 +430,7 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
                 {setup.entryLow !== null && setup.entryHigh !== null && (
                   <div className="space-y-1">
                     <p className="text-[10px] text-muted-foreground uppercase tracking-wider">
-                      Entry Zone · {setup.entrySource}
+                      入场区 · {setup.entrySource}
                     </p>
                     <p className="text-sm font-bold">
                       {fmtPrice(setup.entryLow, market)}
@@ -443,7 +443,7 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
                 {/* SL / TP grid */}
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-0.5">Stop Loss</p>
+                    <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-0.5">止损</p>
                     <p className="text-xs font-bold text-destructive">
                       {setup.stopLoss ? fmtPrice(setup.stopLoss, market) : "—"}
                     </p>
@@ -472,27 +472,27 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
                 {/* R:R */}
                 {setup.rrRatio !== null && (
                   <div className="flex items-center gap-2 pt-1 border-t border-border/40">
-                    <span className="text-[10px] text-muted-foreground uppercase tracking-wider">R:R Ratio</span>
+                    <span className="text-[10px] text-muted-foreground uppercase tracking-wider">盈亏比</span>
                     <span className={`text-sm font-bold ${
                       setup.rrRatio >= 2 ? "text-[hsl(var(--bullish))]" :
                       setup.rrRatio >= 1 ? "text-primary" : "text-destructive"
                     }`}>1 : {setup.rrRatio.toFixed(2)}</span>
                     <span className="text-[10px] text-muted-foreground ml-auto">
-                      {setup.rrRatio >= 2 ? "Excellent" : setup.rrRatio >= 1.5 ? "Good" : setup.rrRatio >= 1 ? "Acceptable" : "Poor"}
+                      {setup.rrRatio >= 2 ? "优秀" : setup.rrRatio >= 1.5 ? "良好" : setup.rrRatio >= 1 ? "可接受" : "较差"}
                     </span>
                   </div>
                 )}
               </div>
             </Section>
           ) : (
-            <Section title="Trade Setup Summary" icon={Target}>
-              <p className="text-xs text-muted-foreground">No directional setup — mixed or neutral conditions across TFs.</p>
+            <Section title="交易方案摘要" icon={Target}>
+              <p className="text-xs text-muted-foreground">没有方向性方案 —— 各周期信号混杂或中性。</p>
             </Section>
           )}
 
           {/* 4. Multi-TF Confluence Checklist */}
           {setup && (
-            <Section title="Confluence Checklist" icon={Zap}>
+            <Section title="共振检查清单" icon={Zap}>
               <div className="space-y-2">
                 {setup.checklist.map((item, i) => (
                   <div key={i} className="flex items-center gap-2.5">
@@ -513,13 +513,13 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
                 ))}
 
                 <div className="pt-2 border-t border-border/40 flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground">{setup.passCount} / {setup.checklist.length} checks passed</span>
+                  <span className="text-xs text-muted-foreground">{setup.passCount} / {setup.checklist.length} 项检查通过</span>
                   <span className={`text-xs font-bold ${
                     setup.grade === "A" ? "text-[hsl(var(--bullish))]" :
                     setup.grade === "B" ? "text-primary" :
                     setup.grade === "C" ? "text-yellow-400" : "text-muted-foreground"
                   }`}>
-                    {setup.grade === "wait" ? "Wait — insufficient confluence" : `Grade ${setup.grade} Setup`}
+                    {setup.grade === "wait" ? "等待 —— 共振不足" : `${setup.grade} 级方案`}
                   </span>
                 </div>
               </div>
@@ -531,7 +531,7 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
         {/* ── Footer ── */}
         <div className="px-5 py-3 border-t border-border bg-card/60 flex items-center justify-between gap-3">
           <p className="text-[10px] text-muted-foreground">
-            Synthesized from {sortedReports.length} timeframes · anchor {TF_LABEL_MAP[anchorTf] ?? anchorTf}
+            综合自 {sortedReports.length} 个周期 · 锚点 {TF_LABEL_MAP[anchorTf] ?? anchorTf}
           </p>
           {setup && (
             <button
@@ -539,7 +539,7 @@ export function ConfluenceSheet({ reports, cascade, market, onClose }: Props) {
               className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-sm border border-border bg-muted hover:bg-muted/80 text-foreground transition-colors"
             >
               {copied ? <ClipboardCheck className="w-3.5 h-3.5 text-[hsl(var(--bullish))]" /> : <Copy className="w-3.5 h-3.5" />}
-              {copied ? "Copied!" : "Copy Plan"}
+              {copied ? "已复制！" : "复制方案"}
             </button>
           )}
         </div>

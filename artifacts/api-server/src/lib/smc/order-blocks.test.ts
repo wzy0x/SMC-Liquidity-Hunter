@@ -1,7 +1,7 @@
 /**
- * Unit tests for the ICT Order Block analyzer.
+ * ICT 订单块分析器的单元测试。
  *
- * Run with:
+ * 运行方式：
  *   npx tsx artifacts/api-server/src/lib/smc/order-blocks.test.ts
  */
 
@@ -28,31 +28,31 @@ function c(
   return { time, open: o, high: h, low: l, close: cl, volume: vol };
 }
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
+// ── 辅助函数 ────────────────────────────────────────────────────────────────────
 
 /**
- * Build candles that produce a bullish OB with FVG confluence.
+ * 构造能产生带 FVG 共振的看涨 OB 的 K 线。
  *
- * Structure:
- *   [flat bars] [bearish OB-source] [bullish displacement + FVG] [flat bars]
+ * 结构：
+ *   [横盘柱] [看跌 OB 源] [看涨位移 + FVG] [横盘柱]
  *
- * The displacement candle creates a bullish FVG (prev.high < next.low gap),
- * and the prior bearish candle becomes the bullish OB.
+ * 位移 K 线产生看涨 FVG（prev.high < next.low 缺口），
+ * 之前的看跌 K 线即成为看涨 OB。
  */
 function bullishObWithFvg(): Candle[] {
   const candles: Candle[] = [];
-  // Flat preamble for ATR seeding
+  // 用于播种 ATR 的横盘前奏
   for (let i = 0; i < 20; i++) {
     candles.push(c(i, 100, 100.3, 99.7, 100.1));
   }
-  // Bearish OB-source candle
+  // 看跌 OB 源 K 线
   candles.push(c(20, 100.2, 102, 99.5, 100, 1000));
-  // Bullish displacement with volume spike → creates FVG
-  // prev.high=102, next.low=104 → gap 102→104 is the FVG
+  // 带成交量放大的看涨位移 → 产生 FVG
+  // prev.high=102、next.low=104 → 102→104 的缺口即 FVG
   candles.push(c(21, 100, 106, 99, 105, 2500));
-  // Gap-filling candle: low = 104 (above prev.high=102 → FVG confirmed)
+  // 缺口确认 K 线：low = 104（高于 prev.high=102 → FVG 确认）
   candles.push(c(22, 105, 108, 104, 106, 1000));
-  // More flat bars
+  // 更多横盘柱
   for (let i = 23; i < 35; i++) {
     candles.push(c(i, 106, 106.5, 105, 106.2));
   }
@@ -60,19 +60,19 @@ function bullishObWithFvg(): Candle[] {
 }
 
 /**
- * Build candles that produce a bearish OB with FVG confluence.
+ * 构造能产生带 FVG 共振的看跌 OB 的 K 线。
  */
 function bearishObWithFvg(): Candle[] {
   const candles: Candle[] = [];
   for (let i = 0; i < 20; i++) {
     candles.push(c(i, 200, 200.3, 199.7, 200.1));
   }
-  // Bullish OB-source candle
+  // 看涨 OB 源 K 线
   candles.push(c(20, 199.5, 200.5, 198, 200, 1000));
-  // Bearish displacement with volume spike → creates bearish FVG
-  // prev.low=198, next.high=196 → gap 196→198
+  // 带成交量放大的看跌位移 → 产生看跌 FVG
+  // prev.low=198、next.high=196 → 缺口 196→198
   candles.push(c(21, 200, 202, 194, 195, 2500));
-  // Gap-confirming candle: high = 196 (below prev.low=198)
+  // 缺口确认 K 线：high = 196（低于 prev.low=198）
   candles.push(c(22, 195, 196, 192, 193, 1000));
   for (let i = 23; i < 35; i++) {
     candles.push(c(i, 193, 193.5, 192, 193.2));
@@ -80,23 +80,23 @@ function bearishObWithFvg(): Candle[] {
   return candles;
 }
 
-/** Build candles creating a mitigated bullish OB. */
+/** 构造产生已消耗看涨 OB 的 K 线。 */
 function mitigatedBullishOb(): Candle[] {
   const candles: Candle[] = [];
   for (let i = 0; i < 20; i++) {
     candles.push(c(i, 100, 100.3, 99.7, 100.1));
   }
-  // Bearish OB source
+  // 看跌 OB 源
   candles.push(c(20, 100.2, 102, 95, 100, 1000));
-  // Bullish displacement
+  // 看涨位移
   candles.push(c(21, 100, 107, 99, 106, 2500));
-  // Gap confirm
+  // 缺口确认
   candles.push(c(22, 106, 109, 104, 108, 1000));
-  // More flat bars
+  // 更多横盘柱
   for (let i = 23; i < 28; i++) {
     candles.push(c(i, 108, 108.5, 107, 108.2));
   }
-  // Mitigation: price drops back — low touches OB proximal (open=100.2)
+  // 消耗：价格回落 —— 低点触及 OB 近端（open=100.2）
   candles.push(c(28, 108, 108.5, 100, 105, 1000));
   for (let i = 29; i < 35; i++) {
     candles.push(c(i, 105, 105.5, 104, 105.2));
@@ -104,23 +104,23 @@ function mitigatedBullishOb(): Candle[] {
   return candles;
 }
 
-/** Build candles creating a breaker (bearish close beyond OB distal). */
+/** 构造产生破坏块（看跌收盘越过 OB 远端）的 K 线。 */
 function breakerBullishOb(): Candle[] {
   const candles: Candle[] = [];
   for (let i = 0; i < 20; i++) {
     candles.push(c(i, 100, 100.3, 99.7, 100.1));
   }
-  // Bearish OB source: low=90
+  // 看跌 OB 源: low=90
   candles.push(c(20, 100.2, 101, 90, 100, 1000));
-  // Bullish displacement
+  // 看涨位移
   candles.push(c(21, 100, 107, 99, 106, 2500));
-  // Gap confirm
+  // 缺口确认
   candles.push(c(22, 106, 109, 104, 108, 1000));
-  // Flat
+  // 横盘
   for (let i = 23; i < 28; i++) {
     candles.push(c(i, 108, 108.5, 107, 108.2));
   }
-  // Mitigation + breaker on same candle: low touches proximal AND close < distal
+  // 同一根 K 线完成消耗 + 破坏：低点触及近端 且 收盘 < 远端
   candles.push(c(28, 108, 109, 100, 88, 2000));
   for (let i = 29; i < 37; i++) {
     candles.push(c(i, 88, 89, 86, 87));
@@ -128,12 +128,12 @@ function breakerBullishOb(): Candle[] {
   return candles;
 }
 
-// ── Test runner ────────────────────────────────────────────────────────────────
+// ── 测试运行器 ────────────────────────────────────────────────────────────────
 
 async function run() {
   console.log("Order Blocks analyzer test\n");
 
-  // ── 1. Bullish OB detection with FVG confluence ───────────────────────────
+  // ── 1. 看涨 OB 检测（带 FVG 共振） ───────────────────────────
   console.log("1. Bullish OB with FVG confluence");
   const bullCandles = bullishObWithFvg();
   const bullFvgs = analyzeFVG(bullCandles, "forex");
@@ -150,7 +150,7 @@ async function run() {
     assert(ob.valid === true, "unmitigated OB is valid");
   }
 
-  // ── 2. Bearish OB detection with FVG confluence ───────────────────────────
+  // ── 2. 看跌 OB 检测（带 FVG 共振） ───────────────────────────
   console.log("\n2. Bearish OB with FVG confluence");
   const bearCandles = bearishObWithFvg();
   const bearFvgs = analyzeFVG(bearCandles, "forex");
@@ -165,7 +165,7 @@ async function run() {
       `distal=${ob.distal.toFixed(2)} > proximal=${ob.proximal.toFixed(2)}`);
   }
 
-  // ── 3. Mitigated OB ──────────────────────────────────────────────────────
+  // ── 3. 已消耗 OB ──────────────────────────────────────────────────────
   console.log("\n3. Mitigated OB");
   const mitCandles = mitigatedBullishOb();
   const mitFvgs = analyzeFVG(mitCandles, "forex");
@@ -177,7 +177,7 @@ async function run() {
     assert(mitBull[0].valid === false, "mitigated OB without breaker is invalid");
   }
 
-  // ── 4. Breaker OB ────────────────────────────────────────────────────────
+  // ── 4. 破坏块 OB ────────────────────────────────────────────────────────
   console.log("\n4. Breaker OB");
   const brkCandles = breakerBullishOb();
   const brkFvgs = analyzeFVG(brkCandles, "forex");
@@ -191,7 +191,7 @@ async function run() {
     assert(ob.valid === true, "breaker OB is valid");
   }
 
-  // ── 5. Confidence scoring ────────────────────────────────────────────────
+  // ── 5. 置信度评分 ────────────────────────────────────────────────
   console.log("\n5. Confidence scoring");
   const confCheck = [...bullObs, ...bearObs];
   assert(confCheck.length > 0, `OBs available for confidence: ${confCheck.length}`);
@@ -201,7 +201,7 @@ async function run() {
     assert(Array.isArray(ob.confidenceFactors), "confidenceFactors is array");
   }
 
-  // ── 6. Strength bounds ───────────────────────────────────────────────────
+  // ── 6. 强度边界 ───────────────────────────────────────────────────
   console.log("\n6. Strength bounds");
   const allObs = [...bullObs, ...bearObs, ...mitObs, ...brkObs];
   assert(allObs.length > 0, "OBs available for strength check");
@@ -210,7 +210,7 @@ async function run() {
     assert(ob.strength <= 3, `strength capped at 3: ${ob.strength.toFixed(3)}`);
   }
 
-  // ── 7. Type and field integrity ──────────────────────────────────────────
+  // ── 7. 类型与字段完整性 ──────────────────────────────────────────
   console.log("\n7. Field integrity");
   for (const ob of allObs) {
     assert(["bullish", "bearish"].includes(ob.type), `valid type: ${ob.type}`);
@@ -221,11 +221,11 @@ async function run() {
     assert(ob.index >= 0, `index non-negative: ${ob.index}`);
   }
 
-  // ── 8. Result limit (max 20) ─────────────────────────────────────────────
+  // ── 8. 结果数量上限（最多 20） ─────────────────────────────────────────────
   console.log("\n8. Result cap at 20");
   const bigCandles: Candle[] = [];
   for (let i = 0; i < 14; i++) bigCandles.push(c(i, 100, 100.5, 99.5, 100.3));
-  // Generate many OB candidates
+  // 生成大量 OB 候选
   for (let i = 0; i < 60; i++) {
     const base = 110 + i * 0.5;
     bigCandles.push(c(14 + i * 4, base, base + 1, base - 4, base - 0.5, 1000));  // bearish
@@ -237,13 +237,13 @@ async function run() {
   const bigObs = analyzeOrderBlocks(bigCandles, bigFvgs);
   assert(bigObs.length <= 20, `capped at 20 (got ${bigObs.length})`);
 
-  // ── 9. Short dataset ─────────────────────────────────────────────────────
+  // ── 9. 短数据集 ─────────────────────────────────────────────────────
   console.log("\n9. Short dataset");
   const shortObs = analyzeOrderBlocks([c(0, 100, 101, 99, 100)], []);
   assert(Array.isArray(shortObs), "returns array");
   assert(shortObs.length === 0, `empty for short data (got ${shortObs.length})`);
 
-  // ── Summary ───────────────────────────────────────────────────────────────
+  // ── 汇总 ───────────────────────────────────────────────────────────────
   console.log(`\n${"─".repeat(50)}`);
   console.log(`${passed} passed, ${failed} failed`);
   if (failed > 0) process.exitCode = 1;

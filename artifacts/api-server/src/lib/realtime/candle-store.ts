@@ -2,7 +2,7 @@ import { EventEmitter } from "events";
 import { logger } from "../logger.js";
 import type { Candle } from "../smc/types.js";
 
-// ── Types ────────────────────────────────────────────────────────────────────────
+// ── 类型 ────────────────────────────────────────────────────────────────────────
 
 export interface CandleUpdate {
   symbol: string;
@@ -26,22 +26,22 @@ export interface CandleSnapshot {
 
 type StoreKey = string; // `${symbol}|${timeframe}`
 
-// ── Store ────────────────────────────────────────────────────────────────────────
+// ── 存储 ────────────────────────────────────────────────────────────────────────
 
 class CandleStore extends EventEmitter {
-  /** Closed candles per symbol|timeframe (sorted by time ascending) */
+  /** 每个 symbol|timeframe 的已收盘 K 线（按时间升序） */
   private closed: Map<StoreKey, Candle[]> = new Map();
 
-  /** Currently-forming (open) candle per symbol|timeframe */
+  /** 每个 symbol|timeframe 当前正在形成的（未收盘）K 线 */
   private openCandle: Map<StoreKey, Candle> = new Map();
 
-  /** Max closed candles to retain per stream */
+  /** 每个流最多保留的已收盘 K 线数 */
   private maxCandles = 500;
 
-  /** Track active symbols for status reporting */
+  /** 记录活跃品种用于状态报告 */
   private activeSymbols: Set<string> = new Set();
 
-  // ── Apply an update from the WebSocket ──────────────────────────────────────
+  // ── 应用来自 WebSocket 的更新 ────────────────────────────────────────────────
 
   applyUpdate(update: CandleUpdate): void {
     const key = this.key(update.symbol, update.timeframe);
@@ -49,44 +49,44 @@ class CandleStore extends EventEmitter {
     this.activeSymbols.add(update.symbol);
 
     if (update.isClosed) {
-      // Kline finalized — move from open → closed
+      // K 线已定型 —— 从 open 移到 closed
       this.openCandle.delete(key);
 
       const closedList = this.closed.get(key) ?? [];
-      // Replace or append
+      // 替换或追加
       const existingIdx = closedList.findIndex((c) => c.time === candle.time);
       if (existingIdx >= 0) {
         closedList[existingIdx] = candle;
       } else {
         closedList.push(candle);
-        // Keep sorted
+        // 保持有序
         closedList.sort((a, b) => a.time - b.time);
-        // Trim
+        // 裁剪
         while (closedList.length > this.maxCandles) closedList.shift();
       }
       this.closed.set(key, closedList);
 
       this.emit("candleClosed", { symbol: update.symbol, timeframe: update.timeframe, candle });
     } else {
-      // Kline still forming
+      // K 线仍在形成
       this.openCandle.set(key, candle);
       this.emit("candleUpdate", { symbol: update.symbol, timeframe: update.timeframe, candle });
     }
   }
 
-  // ── Query ───────────────────────────────────────────────────────────────────
+  // ── 查询 ─────────────────────────────────────────────────────────────────────
 
-  /** Get all candles for a symbol/timeframe (closed + current open) */
+  /** 获取某品种/周期的全部 K 线（已收盘 + 当前未收盘） */
   getCandles(symbol: string, timeframe: string): Candle[] {
     const key = this.key(symbol, timeframe);
     const closed = this.closed.get(key) ?? [];
     const open = this.openCandle.get(key);
 
     if (open) {
-      // Check if the open candle is already in the closed list
+      // 检查未收盘 K 线是否已在已收盘列表中
       const lastClosed = closed[closed.length - 1];
       if (lastClosed && lastClosed.time === open.time) {
-        // Already in closed list, just return closed
+        // 已在已收盘列表中，直接返回已收盘列表
         return closed;
       }
       return [...closed, open];
@@ -94,7 +94,7 @@ class CandleStore extends EventEmitter {
     return closed;
   }
 
-  /** Get a complete snapshot for a symbol/timeframe */
+  /** 获取某品种/周期的完整快照 */
   getSnapshot(symbol: string, timeframe: string): CandleSnapshot {
     const key = this.key(symbol, timeframe);
     return {
@@ -106,12 +106,12 @@ class CandleStore extends EventEmitter {
     };
   }
 
-  /** Get all active symbols currently being tracked */
+  /** 获取当前跟踪的所有活跃品种 */
   getActiveSymbols(): string[] {
     return [...this.activeSymbols];
   }
 
-  /** Check if we have any data for a symbol */
+  /** 检查某品种是否有任何数据 */
   hasData(symbol: string): boolean {
     for (const [key] of this.closed) {
       if (key.startsWith(`${symbol}|`)) return true;
@@ -122,7 +122,7 @@ class CandleStore extends EventEmitter {
     return false;
   }
 
-  /** Clear all data for a specific symbol (e.g., when switching symbols) */
+  /** 清空某品种的全部数据（如切换品种时） */
   clearSymbol(symbol: string): void {
     const prefix = `${symbol}|`;
     for (const key of this.closed.keys()) {
@@ -135,9 +135,9 @@ class CandleStore extends EventEmitter {
   }
 
   /**
-   * Bulk-load historical closed candles for a symbol/timeframe.
-   * Used to backfill from REST API before the WebSocket stream starts.
-   * Deduplicates against existing candles by time.
+   * 批量加载某品种/周期的历史已收盘 K 线。
+   * 用于在 WebSocket 流开始之前从 REST API 回补数据。
+   * 按时间与现有 K 线去重。
    */
   seedCandles(symbol: string, timeframe: string, candles: Candle[]): void {
     if (candles.length === 0) return;
@@ -146,7 +146,7 @@ class CandleStore extends EventEmitter {
     const existing = this.closed.get(key) ?? [];
     const existingTimes = new Set(existing.map((c) => c.time));
 
-    // Merge: add new candles not already present
+    // 合并：加入尚未存在的 K 线
     const merged = [...existing];
     for (const c of candles) {
       if (!existingTimes.has(c.time)) {
@@ -154,7 +154,7 @@ class CandleStore extends EventEmitter {
       }
     }
 
-    // Sort and trim
+    // 排序并裁剪
     merged.sort((a, b) => a.time - b.time);
     while (merged.length > this.maxCandles) merged.shift();
 
@@ -169,7 +169,7 @@ class CandleStore extends EventEmitter {
     }, "Candle store seeded from historical backfill");
   }
 
-  /** Return a report of what's being tracked */
+  /** 返回当前跟踪情况的报告 */
   getStatus(): Record<string, { closedCount: number; hasOpen: boolean; latestTime?: number }> {
     const status: Record<string, { closedCount: number; hasOpen: boolean; latestTime?: number }> = {};
     const allKeys = new Set([...this.closed.keys(), ...this.openCandle.keys()]);
@@ -185,7 +185,7 @@ class CandleStore extends EventEmitter {
     return status;
   }
 
-  // ── Helpers ─────────────────────────────────────────────────────────────────
+  // ── 辅助函数 ─────────────────────────────────────────────────────────────────
 
   private key(symbol: string, timeframe: string): StoreKey {
     return `${symbol}|${timeframe}`;
@@ -203,6 +203,6 @@ class CandleStore extends EventEmitter {
   }
 }
 
-// ── Singleton ─────────────────────────────────────────────────────────────────────
+// ── 单例 ────────────────────────────────────────────────────────────────────────
 
 export const candleStore = new CandleStore();

@@ -1,24 +1,24 @@
-# Quick Start Guide
+# 快速开始指南
 
-## 🚀 Get Started in 3 Steps
+## 🚀 三步上手
 
-### Step 1: Install Dependencies
+### 第 1 步：安装依赖
 ```bash
-# Using UV (recommended)
+# 使用 UV（推荐）
 uv sync
 
-# Or using pip
+# 或使用 pip
 pip install -r requirements.txt
 ```
 
-### Step 2: Configure Your Provider
+### 第 2 步：配置你的提供商
 
-Choose your LLM provider and configure accordingly:
+选择你的大模型提供商并相应配置：
 
 #### OpenAI
 ```bash
 cp .env.example .env
-# Edit .env:
+# 编辑 .env：
 # OPENAI_API_KEY="sk-your-openai-key"
 # BIG_MODEL="gpt-4o"
 # SMALL_MODEL="gpt-4o-mini"
@@ -27,56 +27,56 @@ cp .env.example .env
 #### Azure OpenAI
 ```bash
 cp .env.example .env
-# Edit .env:
+# 编辑 .env：
 # OPENAI_API_KEY="your-azure-key"
 # OPENAI_BASE_URL="https://your-resource.openai.azure.com/openai/deployments/your-deployment"
 # BIG_MODEL="gpt-4"
 # SMALL_MODEL="gpt-35-turbo"
 ```
 
-#### Local Models (Ollama)
+#### 本地模型（Ollama）
 ```bash
 cp .env.example .env
-# Edit .env:
+# 编辑 .env：
 # OPENAI_API_KEY="dummy-key"
 # OPENAI_BASE_URL="http://localhost:11434/v1"
 # BIG_MODEL="llama3.1:70b"
 # SMALL_MODEL="llama3.1:8b"
 ```
 
-### Step 3: Start and Use
+### 第 3 步：启动并使用
 
 ```bash
-# Start the proxy server
+# 启动代理服务
 python start_proxy.py
 
-# In another terminal, use with Claude Code
+# 在另一个终端里配合 Claude Code 使用
 ANTHROPIC_BASE_URL=http://localhost:8082 claude
 ```
 
-## 🎯 How It Works
+## 🎯 工作原理
 
-| Your Input | Proxy Action | Result |
+| 你的输入 | 代理动作 | 结果 |
 |-----------|--------------|--------|
-| Claude Code sends `claude-3-5-sonnet-20241022` | Maps to your `BIG_MODEL` | Uses `gpt-4o` (or whatever you configured) |
-| Claude Code sends `claude-3-5-haiku-20241022` | Maps to your `SMALL_MODEL` | Uses `gpt-4o-mini` (or whatever you configured) |
+| Claude Code 发送 `claude-3-5-sonnet-20241022` | 映射到你的 `BIG_MODEL` | 使用 `gpt-4o`（或你配置的任何模型） |
+| Claude Code 发送 `claude-3-5-haiku-20241022` | 映射到你的 `SMALL_MODEL` | 使用 `gpt-4o-mini`（或你配置的任何模型） |
 
-## 📋 What You Need
+## 📋 你需要什么
 
 - Python 3.9+
-- API key for your chosen provider
-- Claude Code CLI installed
-- 2 minutes to configure
+- 所选提供商的 API 密钥
+- 已安装 Claude Code CLI
+- 2 分钟配置时间
 
-## 🔧 Default Settings
-- Server runs on `http://localhost:8082`
-- Maps haiku → SMALL_MODEL, sonnet/opus → BIG_MODEL
-- Supports streaming, function calling, images
+## 🔧 默认设置
+- 服务运行在 `http://localhost:8082`
+- haiku → SMALL_MODEL，sonnet/opus → BIG_MODEL
+- 支持流式、函数调用、图像
 
-## 🧪 Test Your Setup
+## 🧪 测试你的配置
 ```bash
-# Quick test
+# 快速测试
 python src/test_claude_to_openai.py
 ```
 
-That's it! Now Claude Code can use any OpenAI-compatible provider! 🎉
+就这样！现在 Claude Code 可以使用任何 OpenAI 兼容的提供商了！ 🎉

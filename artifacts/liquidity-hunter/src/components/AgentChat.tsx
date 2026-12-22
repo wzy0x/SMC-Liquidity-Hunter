@@ -4,12 +4,12 @@ import { askAgents, askAgentsMcp, type ChatMessage, type McpStreamEvent } from "
 import type { SmcReport } from "@workspace/api-client-react";
 
 const SUGGESTED = [
-  "Why is the draw bearish?",
-  "Where is the strongest liquidity pool?",
-  "Which FVG is most important?",
-  "Is HTF aligned with LTF?",
-  "What invalidates this setup?",
-  "Where do institutions likely have orders?",
+  "为什么目标是看跌的？",
+  "最强的流动性池在哪里？",
+  "哪个 FVG 最重要？",
+  "高周期与低周期一致吗？",
+  "什么情况会让这个形态失效？",
+  "机构的订单可能挂在哪里？",
 ];
 
 type ToolCallEvent = { type: "tool"; name: string; result?: string };
@@ -43,7 +43,7 @@ export function AgentChat({ report }: Props) {
     setActiveTool(null);
 
     if (useMcp) {
-      // ── MCP mode: tool-calling agent ────────────────────────────────
+      // ── MCP 模式：工具调用智能体 ────────────────────────────────
       const localTools: ToolCallEvent[] = [];
       let accumulated = "";
       const mcpContext = {
@@ -61,7 +61,7 @@ export function AgentChat({ report }: Props) {
               break;
             case "tool_result":
               setActiveTool(null);
-              // Update the last tool entry with result (first 200 chars)
+              // 用结果更新最后一个工具条目（前 200 字符）
               const last = localTools[localTools.length - 1];
               if (last) last.result = event.content;
               setToolEvents([...localTools]);
@@ -76,7 +76,7 @@ export function AgentChat({ report }: Props) {
               throw new Error(event.error);
           }
         });
-        // Build tool history for context
+        // 构建工具历史作为上下文
         const toolMsgs: ChatMessage[] = localTools.map(t => ({
           role: "tool" as const,
           content: t.result ?? "",
@@ -84,7 +84,7 @@ export function AgentChat({ report }: Props) {
         }));
         setHistory(h => [...h, ...toolMsgs, { role: "assistant", content: accumulated }]);
       } catch (err) {
-        setHistory(h => [...h, { role: "assistant", content: "⚠️ Unable to reach the AI agent. Please try again." }]);
+        setHistory(h => [...h, { role: "assistant", content: "⚠️ 无法连接 AI 智能体，请重试。" }]);
       } finally {
         setStreaming(false);
         setStreamingText("");
@@ -92,7 +92,7 @@ export function AgentChat({ report }: Props) {
         inputRef.current?.focus();
       }
     } else {
-      // ── Classic mode: full report in prompt ─────────────────────────
+      // ── 经典模式：完整报告放进提示词 ────────────────────────────────
       let accumulated = "";
       try {
         await askAgents(question, report, history, (chunk) => {
@@ -101,7 +101,7 @@ export function AgentChat({ report }: Props) {
         });
         setHistory(h => [...h, { role: "assistant", content: accumulated }]);
       } catch (err) {
-        setHistory(h => [...h, { role: "assistant", content: "⚠️ Unable to reach the AI agent. Please try again." }]);
+        setHistory(h => [...h, { role: "assistant", content: "⚠️ 无法连接 AI 智能体，请重试。" }]);
       } finally {
         setStreaming(false);
         setStreamingText("");
@@ -114,12 +114,12 @@ export function AgentChat({ report }: Props) {
     <div className="flex flex-col h-full">
       <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-muted/30">
         <MessageSquare className="w-3.5 h-3.5 text-primary" />
-        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Ask the Agents</span>
+        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">问问智能体</span>
         <div className="flex-1" />
         <button
           onClick={() => setUseMcp(m => !m)}
           className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors"
-          title={useMcp ? "MCP tool-calling mode (on) — click for classic mode" : "Classic prompt mode (off) — click for MCP mode"}
+          title={useMcp ? "MCP 工具调用模式（已开启）—— 点击切换到经典模式" : "经典提示词模式（已关闭）—— 点击切换到 MCP 模式"}
         >
           {useMcp ? <ToggleRight className="w-4 h-4 text-primary" /> : <ToggleLeft className="w-4 h-4" />}
           <span className={useMcp ? "text-primary font-semibold" : ""}>MCP</span>
@@ -129,7 +129,7 @@ export function AgentChat({ report }: Props) {
       <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0">
         {history.length === 0 && !streaming && (
           <div className="space-y-2">
-            <p className="text-xs text-muted-foreground">Ask any question about the current market context:</p>
+            <p className="text-xs text-muted-foreground">输入关于当前市场背景的任何问题：</p>
             <div className="flex flex-wrap gap-1.5">
               {SUGGESTED.map(q => (
                 <button
@@ -152,7 +152,7 @@ export function AgentChat({ report }: Props) {
                 : "bg-muted text-foreground border border-border"
             }`}>
               {msg.role === "assistant" && (
-                <p className="text-[10px] text-primary font-semibold uppercase tracking-wider mb-1">Agent</p>
+                <p className="text-[10px] text-primary font-semibold uppercase tracking-wider mb-1">智能体</p>
               )}
               <p className="whitespace-pre-wrap">{msg.content}</p>
             </div>
@@ -170,7 +170,7 @@ export function AgentChat({ report }: Props) {
                   <Loader2 className="w-3 h-3 animate-spin text-primary/70" />
                 )}
                 {te.result && (
-                  <span className="text-[9px] text-emerald-400 font-medium ml-auto">done</span>
+                  <span className="text-[9px] text-emerald-400 font-medium ml-auto">完成</span>
                 )}
               </div>
               {te.result && (
@@ -198,13 +198,13 @@ export function AgentChat({ report }: Props) {
         {streaming && (
           <div className="flex justify-start">
             <div className="max-w-[85%] rounded-sm px-3 py-2 text-xs leading-relaxed bg-muted text-foreground border border-border">
-              <p className="text-[10px] text-primary font-semibold uppercase tracking-wider mb-1">Agent</p>
+              <p className="text-[10px] text-primary font-semibold uppercase tracking-wider mb-1">智能体</p>
               {streamingText ? (
                 <p className="whitespace-pre-wrap">{streamingText}<span className="inline-block w-1.5 h-3.5 bg-primary/70 animate-pulse ml-0.5 align-middle" /></p>
               ) : (
                 <div className="flex items-center gap-1.5 text-muted-foreground">
                   <Loader2 className="w-3 h-3 animate-spin" />
-                  <span>Reasoning…</span>
+                  <span>推理中…</span>
                 </div>
               )}
             </div>
@@ -220,7 +220,7 @@ export function AgentChat({ report }: Props) {
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={e => e.key === "Enter" && !e.shiftKey && handleSend()}
-          placeholder="Ask the agents…"
+          placeholder="问问智能体…"
           disabled={streaming}
           className="flex-1 bg-muted border border-border rounded-sm px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
         />

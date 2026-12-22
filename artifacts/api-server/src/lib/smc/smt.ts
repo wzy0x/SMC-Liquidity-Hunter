@@ -19,12 +19,12 @@ function findLocalExtremes(candles: Candle[], lookback = 5): { highs: number[]; 
 }
 
 /**
- * Score SMT confidence using:
- *   - Timing alignment between the two correlated swing highs/lows
- *   - Price divergence magnitude (the bigger the new HH / LL in primary vs
- *     failure of correlated, the stronger the signal)
- *   - Percentage move (normalised for scale-invariance)
- *   - Minimum divergence threshold to reject noise
+ * 用以下因素给 SMT 置信度评分：
+ *   - 两个相关摆动高/低点之间的时间对齐度
+ *   - 价格背离幅度（主品种创新 HH/LL 而关联品种未能跟上，
+ *     差距越大信号越强）
+ *   - 涨跌百分比（归一化以保证尺度无关）
+ *   - 最小背离阈值，过滤噪声
  */
 function calcSmtConfidence(
   divergencePriceDiff: number,   // absolute price move of the new extreme in primary
@@ -35,13 +35,13 @@ function calcSmtConfidence(
   if (referencePrice === 0) return null;
   const pctDiff = Math.abs(divergencePriceDiff) / referencePrice;
 
-  // Reject extremely weak divergences (< 0.1% move) — likely noise
+  // 拒绝极弱背离（< 0.1% 变动）—— 大概率是噪声
   if (pctDiff < 0.001) return null;
 
-  // Timing: bars closer together are a stronger signal
+  // 时间：两根柱越接近信号越强
   const timingScore = (1 - indexDiff / maxIndexDiff) * 0.3;
 
-  // Magnitude: scale logarithmically so extreme moves don't dominate
+  // 幅度：取对数，避免极端波动主导评分
   const magnitudeScore = Math.min(0.4, Math.log1p(pctDiff * 200) * 0.1);
 
   return Math.min(0.92, 0.45 + timingScore + magnitudeScore);
@@ -76,7 +76,7 @@ export function analyzeSMT(
   let smtTime: number | null = null;
   let confidence = 0;
 
-  // ── Bearish SMT: primary made HH but correlated failed ──────────────────────
+  // ── 看跌 SMT：主品种创新高 HH 但关联品种未能确认 ─────────────────────────────
   for (const ph of recentHighsPrim) {
     for (const ch of recentHighsCorr) {
       const indexDiff = Math.abs(ph - ch);
@@ -104,7 +104,7 @@ export function analyzeSMT(
     }
   }
 
-  // ── Bullish SMT: primary made LL but correlated held ────────────────────────
+  // ── 看涨 SMT：主品种创新低 LL 但关联品种守住了 ───────────────────────────────
   for (const pl of recentLowsPrim) {
     for (const cl of recentLowsCorr) {
       const indexDiff = Math.abs(pl - cl);

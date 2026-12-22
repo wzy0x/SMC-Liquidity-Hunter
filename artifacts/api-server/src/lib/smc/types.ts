@@ -29,11 +29,11 @@ export interface StructureResult {
   confidence: number;
   pivots: StructurePoint[];
   breaks: StructureBreak[];
-  /** ICT market phase inferred from BOS/CHoCH patterns */
+  /** 根据 BOS/CHoCH 形态推断的 ICT 市场阶段 */
   phase: "accumulation" | "manipulation" | "expansion" | "distribution" | "continuation" | "unknown";
-  /** Human-readable structure narrative */
+  /** 人类可读的结构叙事 */
   narrative: string;
-  /** Evidence bullets that explain the bias/confidence */
+  /** 解释方向偏好与置信度的证据要点 */
   evidence: string[];
 }
 
@@ -47,7 +47,7 @@ export interface LiquidityPool {
   time: number;
   index: number;
   session: string | null;
-  /** 0–1 probability this pool will be swept in the near future */
+  /** 该池在近期被扫荡的概率（0–1） */
   probabilityOfSweep: number;
 }
 
@@ -68,9 +68,9 @@ export interface OrderBlock {
   isBreaker: boolean;
   strength: number;
   hasFvg: boolean;
-  /** 0–1 institutional confidence in this OB */
+  /** 该订单块的机构置信度（0–1） */
   confidence: number;
-  /** Factors that drove confidence up or down */
+  /** 影响置信度升高或降低的因子 */
   confidenceFactors: string[];
 }
 
@@ -110,7 +110,7 @@ export interface DailyBiasResult {
   strength: number;
   consecutiveDays: number;
   referencedSwing: string | null;
-  /** Evidence bullets explaining the daily bias */
+  /** 解释日线偏好的证据要点 */
   evidence: string[];
 }
 
@@ -129,7 +129,7 @@ export interface DrawTarget {
   score: number;
   direction: "long" | "short";
   label: string;
-  /** Confluence factors that raised this target's ranking */
+  /** 提升该目标排名的共振因子 */
   evidence: string[];
 }
 
@@ -148,9 +148,9 @@ export interface SmcReport {
   dailyBias: DailyBiasResult;
   smt: SmtDivergence;
   draw: DrawTarget[];
-  /** Full market narrative for AI agents and UI display */
+  /** 面向 AI 智能体与界面展示的完整市场叙事 */
   narrative: string;
-  /** Current session state e.g. "London Expansion Bullish" */
+  /** 当前时段状态，如 London Expansion Bullish */
   sessionState: string;
 }
 

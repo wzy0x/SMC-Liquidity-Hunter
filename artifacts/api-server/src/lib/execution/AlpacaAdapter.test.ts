@@ -1,17 +1,17 @@
 /**
- * Standalone smoke test for AlpacaAdapter — no real Alpaca credentials needed.
+ * AlpacaAdapter 独立冒烟测试 —— 不需要真实 Alpaca 凭证。
  *
- * Run with:
+ * 运行方式：
  *   npx tsx artifacts/api-server/src/lib/execution/AlpacaAdapter.test.ts
  *
- * This does NOT hit the Alpaca API.  It verifies:
- *   1. Constructor degrades gracefully when env vars are unset
- *   2. isReady is false when credentials are missing
- *   3. REVIEW mode never calls Alpaca (returns dry-run preview)
- *   4. Forex signals are cleanly rejected
- *   5. Unmapped symbols are cleanly rejected
- *   6. Symbol translation works for known pairs
- *   7. deriveSide gives correct results for long and short signals
+ * 本测试不会请求 Alpaca API。它验证：
+ *   1. 未设置环境变量时构造函数优雅降级
+ *   2. 缺少凭证时 isReady 为 false
+ *   3. REVIEW 模式绝不调用 Alpaca (returns dry-run preview)
+ *   4. 外汇信号被干净地拒绝
+ *   5. 未映射的品种被干净地拒绝
+ *   6. 已知交易对的品种转换正确
+ *   7. deriveSide 对做多与做空信号给出正确结果
  */
 
 import { AlpacaAdapter } from "./AlpacaAdapter.js";
@@ -19,7 +19,7 @@ import { deriveSide, MockBrokerAdapter } from "./BrokerAbstraction.js";
 import type { UnifiedTradeSignal } from "../services/SignalGenerator.js";
 import { AssetClass, SetupType, SetupSubtype, MarketRegime } from "../services/SignalGenerator.js";
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
+// ── 辅助函数 ──────────────────────────────────────────────────────────────────
 
 function makeSignal(overrides: Partial<UnifiedTradeSignal> = {}): UnifiedTradeSignal {
   return {
@@ -70,18 +70,18 @@ function assert(condition: boolean, label: string): void {
   }
 }
 
-// ── Tests ────────────────────────────────────────────────────────────────────
+// ── 测试 ────────────────────────────────────────────────────────────────────
 
 async function run() {
   console.log("AlpacaAdapter smoke test\n");
 
-  // ── 1. Constructor with no credentials ────────────────────────────────────
+  // ── 1. 无凭证时的构造函数 ────────────────────────────────────
   console.log("1. Constructor (no credentials)");
   const adapter = new AlpacaAdapter();
   assert(adapter.name === "ALPACA_PAPER", "name is ALPACA_PAPER");
   assert(adapter.isReady === false, "isReady is false when no API keys set");
 
-  // ── 2. REVIEW mode never calls Alpaca ─────────────────────────────────────
+  // ── 2. REVIEW 模式绝不调用 Alpaca ─────────────────────────────────────
   console.log("\n2. REVIEW mode (dry-run preview)");
   const signal = makeSignal();
   const reviewResult = await adapter.executeOrder(signal, "REVIEW");
@@ -91,7 +91,7 @@ async function run() {
   assert(reviewResult.trade_signal_id === signal.id, "trade_signal_id matches");
   assert(reviewResult.order_id === undefined, "no order_id in REVIEW mode (no API call made)");
 
-  // ── 3. Forex rejection ────────────────────────────────────────────────────
+  // ── 3. 外汇拒绝 ────────────────────────────────────────────────────
   console.log("\n3. Forex rejection");
   const forexSignal = makeSignal({
     id: "test_forex",
@@ -105,7 +105,7 @@ async function run() {
     "error mentions forex",
   );
 
-  // ── 4. Unknown symbol rejection ───────────────────────────────────────────
+  // ── 4. 未知品种拒绝 ───────────────────────────────────────────
   console.log("\n4. Unknown symbol rejection");
   const unknownSignal = makeSignal({
     id: "test_unknown",
@@ -119,17 +119,17 @@ async function run() {
     "error mentions the unknown symbol",
   );
 
-  // ── 5. LIVE mode with no credentials (should still fail gracefully) ────────
+  // ── 5. 无凭证时的 LIVE 模式（应优雅失败） ────────
   console.log("\n5. LIVE mode with no credentials (graceful failure)");
   const liveResult = await adapter.executeOrder(signal, "LIVE");
-  // With no API keys, Alpaca will 401 — our adapter should catch and return
-  // a clean ExecutionResult rather than throwing.
+  // 没有 API 密钥时 Alpaca 会返回 401 —— 适配器应捕获并返回
+  // 干净的 ExecutionResult，而不是抛异常。
   assert(liveResult.success === false, "LIVE mode without credentials: success is false");
   assert(liveResult.broker_name === "ALPACA_PAPER", "broker_name still set on failure");
   assert(liveResult.trade_signal_id === signal.id, "trade_signal_id still set on failure");
   console.log(`    error: ${liveResult.error?.slice(0, 80)}...`);
 
-  // ── 6. deriveSide helper ──────────────────────────────────────────────────
+  // ── 6. deriveSide 辅助函数 ──────────────────────────────────────────────────
   console.log("\n6. deriveSide helper");
   const longSignal = makeSignal({
     entry_price: 100,
@@ -143,7 +143,7 @@ async function run() {
   });
   assert(deriveSide(shortSignal) === "SELL", "take_profit < entry_price → SELL");
 
-  // ── 7. MockBrokerAdapter uses deriveSide correctly ────────────────────────
+  // ── 7. MockBrokerAdapter 正确使用 deriveSide ────────────────────────
   console.log("\n7. MockBrokerAdapter uses deriveSide");
   const mock = new MockBrokerAdapter("/tmp/mock_broker_test");
   const mockLong = await mock.executeOrder(longSignal, "REVIEW");
@@ -153,7 +153,7 @@ async function run() {
   const mockShort = await mock.executeOrder(shortSignal, "REVIEW");
   assert(mockShort.success === true, "mock short order succeeds");
 
-  // ── Summary ───────────────────────────────────────────────────────────────
+  // ── 汇总 ───────────────────────────────────────────────────────────────
   console.log(`\n${"─".repeat(50)}`);
   console.log(`${passed} passed, ${failed} failed`);
   if (failed === 0) {

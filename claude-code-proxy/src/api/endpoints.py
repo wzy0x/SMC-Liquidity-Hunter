@@ -17,7 +17,7 @@ from src.core.model_manager import model_manager
 
 router = APIRouter()
 
-# Get custom headers from config
+    # 从配置获取自定义请求头
 custom_headers = config.get_custom_headers()
 
 openai_client = OpenAIClient(
@@ -29,20 +29,20 @@ openai_client = OpenAIClient(
 )
 
 async def validate_api_key(x_api_key: Optional[str] = Header(None), authorization: Optional[str] = Header(None)):
-    """Validate the client's API key from either x-api-key header or Authorization header."""
+    """校验客户端 API 密钥（来自 x-api-key 或 Authorization 请求头）。"""
     client_api_key = None
     
-    # Extract API key from headers
+    # 从请求头中提取 API 密钥
     if x_api_key:
         client_api_key = x_api_key
     elif authorization and authorization.startswith("Bearer "):
         client_api_key = authorization.replace("Bearer ", "")
     
-    # Skip validation if ANTHROPIC_API_KEY is not set in the environment
+    # 环境变量中未设置 ANTHROPIC_API_KEY 时跳过校验
     if not config.anthropic_api_key:
         return
         
-    # Validate the client API key
+    # 校验客户端 API 密钥
     if not client_api_key or not config.validate_client_api_key(client_api_key):
         logger.warning(f"Invalid API key provided by client")
         raise HTTPException(
@@ -57,18 +57,18 @@ async def create_message(request: ClaudeMessagesRequest, http_request: Request, 
             f"Processing Claude request: model={request.model}, stream={request.stream}"
         )
 
-        # Generate unique request ID for cancellation tracking
+        # 生成唯一请求 ID 用于取消跟踪
         request_id = str(uuid.uuid4())
 
-        # Convert Claude request to OpenAI format
+        # 把 Claude 请求转换为 OpenAI 格式
         openai_request = convert_claude_to_openai(request, model_manager)
 
-        # Check if client disconnected before processing
+        # 处理前检查客户端是否已断开
         if await http_request.is_disconnected():
             raise HTTPException(status_code=499, detail="Client disconnected")
 
         if request.stream:
-            # Streaming response - wrap in error handling
+            # 流式响应 —— 包裹错误处理
             try:
                 openai_stream = openai_client.create_chat_completion_stream(
                     openai_request, request_id
@@ -91,7 +91,7 @@ async def create_message(request: ClaudeMessagesRequest, http_request: Request, 
                     },
                 )
             except HTTPException as e:
-                # Convert to proper error response for streaming
+                # 转换为适合流式的错误响应
                 logger.error(f"Streaming error: {e.detail}")
                 import traceback
 
@@ -103,7 +103,7 @@ async def create_message(request: ClaudeMessagesRequest, http_request: Request, 
                 }
                 return JSONResponse(status_code=e.status_code, content=error_response)
         else:
-            # Non-streaming response
+            # 非流式响应
             openai_response = await openai_client.create_chat_completion(
                 openai_request, request_id
             )
@@ -125,12 +125,12 @@ async def create_message(request: ClaudeMessagesRequest, http_request: Request, 
 @router.post("/v1/messages/count_tokens")
 async def count_tokens(request: ClaudeTokenCountRequest, _: None = Depends(validate_api_key)):
     try:
-        # For token counting, we'll use a simple estimation
-        # In a real implementation, you might want to use tiktoken or similar
+        # token 计数用一个简单估算
+        # 真实实现中你可能想用 tiktoken 之类的库
 
         total_chars = 0
 
-        # Count system message characters
+        # 统计 system 消息字符数
         if request.system:
             if isinstance(request.system, str):
                 total_chars += len(request.system)
@@ -139,7 +139,7 @@ async def count_tokens(request: ClaudeTokenCountRequest, _: None = Depends(valid
                     if hasattr(block, "text"):
                         total_chars += len(block.text)
 
-        # Count message characters
+        # 统计消息字符数
         for msg in request.messages:
             if msg.content is None:
                 continue
@@ -150,7 +150,7 @@ async def count_tokens(request: ClaudeTokenCountRequest, _: None = Depends(valid
                     if hasattr(block, "text") and block.text is not None:
                         total_chars += len(block.text)
 
-        # Rough estimation: 4 characters per token
+        # 粗略估算：每 4 个字符约 1 个 token
         estimated_tokens = max(1, total_chars // 4)
 
         return {"input_tokens": estimated_tokens}
@@ -162,7 +162,7 @@ async def count_tokens(request: ClaudeTokenCountRequest, _: None = Depends(valid
 
 @router.get("/health")
 async def health_check():
-    """Health check endpoint"""
+    """健康检查端点"""
     return {
         "status": "healthy",
         "timestamp": datetime.now().isoformat(),
@@ -174,9 +174,9 @@ async def health_check():
 
 @router.get("/test-connection")
 async def test_connection():
-    """Test API connectivity to OpenAI"""
+    """测试到 OpenAI 的 API 连通性"""
     try:
-        # Simple test request to verify API connectivity
+        # 一个简单的测试请求，验证 API 连通性
         test_response = await openai_client.create_chat_completion(
             {
                 "model": config.small_model,
@@ -213,7 +213,7 @@ async def test_connection():
 
 @router.get("/")
 async def root():
-    """Root endpoint"""
+    """根端点"""
     return {
         "message": "Claude-to-OpenAI API Proxy v1.0.0",
         "status": "running",

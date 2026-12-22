@@ -1,42 +1,42 @@
 ---
 name: Lightweight Charts v5 API
-description: Breaking API changes in lightweight-charts v5 vs v4 — series creation and markers.
+description: lightweight-charts v5 相对 v4 的破坏性 API 变更 —— 序列创建与标记。
 ---
 
-## Installed version
-`lightweight-charts@5.2.0` (pnpm, in artifacts/liquidity-hunter)
+## 已安装版本
+`lightweight-charts@5.2.0`（pnpm，位于 artifacts/liquidity-hunter）
 
-## Breaking changes from v4 → v5
+## v4 → v5 的破坏性变更
 
-### Series creation
+### 序列创建
 ```ts
-// v4 (BROKEN in v5)
+// v4（在 v5 中已失效）
 const series = chart.addCandlestickSeries({ upColor: '...' });
 
-// v5 (CORRECT)
+// v5（正确写法）
 import { CandlestickSeries } from 'lightweight-charts';
 const series = chart.addSeries(CandlestickSeries, { upColor: '...' });
 ```
 
-### Markers
+### 标记
 ```ts
-// v4 (BROKEN in v5)
+// v4（在 v5 中已失效）
 series.setMarkers(markers);
 
-// v5 (CORRECT)
+// v5（正确写法）
 import { createSeriesMarkers } from 'lightweight-charts';
 createSeriesMarkers(series, markers);
 ```
 
-### What DID NOT change
-- `createChart(container, options)` — unchanged
-- `ColorType`, `LineStyle`, `CrosshairMode` — unchanged
-- `series.createPriceLine(options)` — unchanged
-- `series.priceToCoordinate(price)` — unchanged
-- `chart.timeScale().timeToCoordinate(time)` — unchanged
-- `chart.timeScale().subscribeVisibleTimeRangeChange(cb)` — unchanged
-- `series.setData(data)` — unchanged
+### 没有变化的 API
+- `createChart(container, options)` —— 不变
+- `ColorType`、`LineStyle`、`CrosshairMode` —— 不变
+- `series.createPriceLine(options)` —— 不变
+- `series.priceToCoordinate(price)` —— 不变
+- `chart.timeScale().timeToCoordinate(time)` —— 不变
+- `chart.timeScale().subscribeVisibleTimeRangeChange(cb)` —— 不变
+- `series.setData(data)` —— 不变
 
-**Why:** v5 introduced a plugin-based series architecture where series types are first-class exported definitions rather than chart methods. This allows custom series types to follow the same API.
+**原因：** v5 引入了基于插件的序列架构，序列类型成为一等公民的导出定义，而不再是图表上的方法。这样自定义序列类型也能遵循同一套 API。
 
-**How to apply:** Any time you use lightweight-charts in this project, import the series definition (e.g. `CandlestickSeries`, `LineSeries`) and call `chart.addSeries(definition, options)`. Never use `chart.addCandlestickSeries()` etc.
+**如何应用：** 在本项目中使用 lightweight-charts 时，始终导入序列定义（如 `CandlestickSeries`、`LineSeries`），然后调用 `chart.addSeries(定义, 选项)`。绝不要用 `chart.addCandlestickSeries()` 之类的旧方法。

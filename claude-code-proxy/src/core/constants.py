@@ -1,4 +1,4 @@
-# Constants for better maintainability  
+# 常量，便于维护
 class Constants:
     ROLE_USER = "user"
     ROLE_ASSISTANT = "assistant"

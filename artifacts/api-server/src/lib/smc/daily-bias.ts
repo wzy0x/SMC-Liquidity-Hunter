@@ -11,16 +11,16 @@ function calcSMA(candles: Candle[], period: number): number[] {
 }
 
 /**
- * Daily bias using ICT methodology — structure-primary approach.
+ * 基于 ICT 方法论的日线偏好 —— 结构优先。
  *
- * Priority order:
- *   1. Market structure (HH/HL or LH/LL sequence) — PRIMARY
- *   2. Dealing range: is price trading in premium or discount?
- *   3. Recent swing direction (higher-timeframe swing high/low)
- *   4. SMA position — WEAK secondary confirmation only
+ * 优先级：
+ *   1. 市场结构（HH/HL 或 LH/LL 序列）—— 主要依据
+ *   2. 交易区间：价格在溢价区还是折价区？
+ *   3. 近期摆动方向（高周期摆动高/低点）
+ *   4. SMA 位置 —— 仅作弱二次确认
  *
- * A structural bias without SMA confirmation still yields strength 0.65–0.75.
- * SMA alone (no structural signal) gives only 0.20 — it should not dominate.
+ * 没有 SMA 确认的结构性偏好仍有 0.65–0.75 的强度。
+ * 只有 SMA（无结构信号）仅给 0.20 —— 不应让它占主导。
  */
 export function analyzeDailyBias(dailyCandles: Candle[]): DailyBiasResult {
   if (!dailyCandles || dailyCandles.length < SMC_CONFIG.smaPeriod) {
@@ -31,7 +31,7 @@ export function analyzeDailyBias(dailyCandles: Candle[]): DailyBiasResult {
   const currentClose = dailyCandles[n - 1].close;
   const evidence: string[] = [];
 
-  // ── 1. Market structure from recent 20 bars ─────────────────────────────────
+  // ── 1. 基于最近 20 根 K 线的市场结构 ─────────────────────────────────────────
   const lookback = Math.min(20, n);
   const recent   = dailyCandles.slice(-lookback);
 
@@ -77,7 +77,7 @@ export function analyzeDailyBias(dailyCandles: Candle[]): DailyBiasResult {
     evidence.push("◐ Conflicting structure — ranging");
   }
 
-  // ── 2. Dealing range premium / discount ─────────────────────────────────────
+  // ── 2. 交易区间的溢价 / 折价 ──────────────────────────────────────────────────
   const rangeHigh = Math.max(...recent.map(c => c.high));
   const rangeLow  = Math.min(...recent.map(c => c.low));
   const rangeEq   = (rangeHigh + rangeLow) / 2;
@@ -93,7 +93,7 @@ export function analyzeDailyBias(dailyCandles: Candle[]): DailyBiasResult {
     evidence.push("◐ PD zone counter to structure bias");
   }
 
-  // ── 3. SMA — weak secondary tiebreaker only ──────────────────────────────────
+  // ── 3. SMA —— 仅作弱辅助判断 ──────────────────────────────────────────────────
   const sma         = calcSMA(dailyCandles, SMC_CONFIG.smaPeriod);
   const currentSma  = sma[n - 1];
   const priceAboveSma = currentClose > currentSma;
@@ -105,13 +105,13 @@ export function analyzeDailyBias(dailyCandles: Candle[]): DailyBiasResult {
     evidence.push("◐ SMA diverges from structure");
   }
 
-  // ── Strength table: structure is primary ─────────────────────────────────────
+  // ── 强度表：结构为主 ──────────────────────────────────────────────────────────
   let bias: "bullish" | "bearish" | "neutral" = "neutral";
   let strength = 0;
 
   if (swingSignal !== "neutral") {
     bias = swingSignal;
-    // Structure + PD confirmation = strong
+    // 结构 + PD 确认 = 强
     if (pdConfirms && smaSignal === swingSignal) {
       strength = 0.88;
     } else if (pdConfirms || smaSignal === swingSignal) {
@@ -120,13 +120,13 @@ export function analyzeDailyBias(dailyCandles: Candle[]): DailyBiasResult {
       strength = 0.55; // structure alone — still valid but lower conviction
     }
   } else {
-    // SMA only — very weak signal (structure is neutral, fall back to SMA)
+    // 仅 SMA —— 很弱的信号（结构中性时回退到 SMA）
     bias     = smaSignal;
     strength = 0.20;
     evidence.push("◐ SMA-only signal (low conviction)");
   }
 
-  // ── Consecutive days ────────────────────────────────────────────────────────
+  // ── 连续天数 ──────────────────────────────────────────────────────────────────
   let consecutiveDays = 0;
   for (let i = n - 1; i >= 0; i--) {
     const aboveSma = dailyCandles[i].close > sma[i];

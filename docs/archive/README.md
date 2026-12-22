@@ -1,11 +1,11 @@
-# Archived Documents
+# 归档文档
 
-Documents in this folder are superseded or replaced by newer work. They are kept for historical reference only.
+本文件夹中的文档已被更新的工作取代或替代，仅作历史参考保留。
 
-## MCP-Related
+## MCP 相关
 
-- **`MCP_IMPLEMENTATION_REPORT.md`** — Original MCP design proposal that used `@anthropic-ai/mcp-sdk` with a separate `artifacts/mcp-server/` package and stdio transport. Superseded by the actual implementation documented in [`MCP_TIER3_IMPLEMENTATION.md`](../../MCP_TIER3_IMPLEMENTATION.md), which uses FastMCP v4.3.2 integrated directly into `artifacts/api-server/src/lib/mcp/`.
+- **`MCP_IMPLEMENTATION_REPORT.md`** —— 最初的 MCP 设计方案，使用 `@anthropic-ai/mcp-sdk`、独立的 `artifacts/mcp-server/` 包和 stdio 传输。已被实际实现取代，见 [`MCP_TIER3_IMPLEMENTATION.md`](../../MCP_TIER3_IMPLEMENTATION.md)：采用 FastMCP v4.3.2 直接集成在 `artifacts/api-server/src/lib/mcp/` 中。
 
-## AMD Deployment
+## AMD 部署
 
-- **`README-amd-deploy-v1.md`** — Original AMD Developer Cloud deployment README using Qwen2.5-VL-7B as the default model with `/health` endpoints. Superseded by the current [`deploy/amd-developer-cloud/README.md`](../../deploy/amd-developer-cloud/README.md), which switches to Gemma 4 26B A4B, adds vLLM tool-calling/reasoning parser flags, and uses `/api/healthz` healthchecks.
+- **`README-amd-deploy-v1.md`** —— 最初的 AMD Developer Cloud 部署说明，默认模型为 Qwen2.5-VL-7B，使用 `/health` 端点。已被当前的 [`deploy/amd-developer-cloud/README.md`](../../deploy/amd-developer-cloud/README.md) 取代：改用 Gemma 4 26B A4B，增加了 vLLM 工具调用/推理解析器参数，并使用 `/api/healthz` 健康检查。

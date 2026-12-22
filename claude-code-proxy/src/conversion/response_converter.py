@@ -8,9 +8,9 @@ from src.models.claude import ClaudeMessagesRequest
 def convert_openai_to_claude_response(
     openai_response: dict, original_request: ClaudeMessagesRequest
 ) -> dict:
-    """Convert OpenAI response to Claude format."""
+    """把 OpenAI 响应转换为 Claude 格式。"""
 
-    # Extract response data
+    # 提取响应数据
     choices = openai_response.get("choices", [])
     if not choices:
         raise HTTPException(status_code=500, detail="No choices in OpenAI response")
@@ -18,15 +18,15 @@ def convert_openai_to_claude_response(
     choice = choices[0]
     message = choice.get("message", {})
 
-    # Build Claude content blocks
+    # 构建 Claude 内容块
     content_blocks = []
 
-    # Add text content
+    # 添加文本内容
     text_content = message.get("content")
     if text_content is not None:
         content_blocks.append({"type": Constants.CONTENT_TEXT, "text": text_content})
 
-    # Add tool calls
+    # 添加工具调用
     tool_calls = message.get("tool_calls", []) or []
     for tool_call in tool_calls:
         if tool_call.get("type") == Constants.TOOL_FUNCTION:
@@ -45,11 +45,11 @@ def convert_openai_to_claude_response(
                 }
             )
 
-    # Ensure at least one content block
+    # 确保至少有一个内容块
     if not content_blocks:
         content_blocks.append({"type": Constants.CONTENT_TEXT, "text": ""})
 
-    # Map finish reason
+    # 映射结束原因
     finish_reason = choice.get("finish_reason", "stop")
     stop_reason = {
         "stop": Constants.STOP_END_TURN,
@@ -58,7 +58,7 @@ def convert_openai_to_claude_response(
         "function_call": Constants.STOP_TOOL_USE,
     }.get(finish_reason, Constants.STOP_END_TURN)
 
-    # Build Claude response
+    # 构建 Claude 响应
     claude_response = {
         "id": openai_response.get("id", f"msg_{uuid.uuid4()}"),
         "type": "message",
@@ -81,18 +81,18 @@ def convert_openai_to_claude_response(
 async def convert_openai_streaming_to_claude(
     openai_stream, original_request: ClaudeMessagesRequest, logger
 ):
-    """Convert OpenAI streaming response to Claude streaming format."""
+    """把 OpenAI 流式响应转换为 Claude 流式格式。"""
 
     message_id = f"msg_{uuid.uuid4().hex[:24]}"
 
-    # Send initial SSE events
+    # 发送初始 SSE 事件
     yield f"event: {Constants.EVENT_MESSAGE_START}\ndata: {json.dumps({'type': Constants.EVENT_MESSAGE_START, 'message': {'id': message_id, 'type': 'message', 'role': Constants.ROLE_ASSISTANT, 'model': original_request.model, 'content': [], 'stop_reason': None, 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}}, ensure_ascii=False)}\n\n"
 
     yield f"event: {Constants.EVENT_CONTENT_BLOCK_START}\ndata: {json.dumps({'type': Constants.EVENT_CONTENT_BLOCK_START, 'index': 0, 'content_block': {'type': Constants.CONTENT_TEXT, 'text': ''}}, ensure_ascii=False)}\n\n"
 
     yield f"event: {Constants.EVENT_PING}\ndata: {json.dumps({'type': Constants.EVENT_PING}, ensure_ascii=False)}\n\n"
 
-    # Process streaming chunks
+    # 处理流式分块
     text_block_index = 0
     tool_block_counter = 0
     current_tool_calls = {}
@@ -121,16 +121,16 @@ async def convert_openai_streaming_to_claude(
                     delta = choice.get("delta", {})
                     finish_reason = choice.get("finish_reason")
 
-                    # Handle text delta
+                    # 处理文本增量
                     if delta and "content" in delta and delta["content"] is not None:
                         yield f"event: {Constants.EVENT_CONTENT_BLOCK_DELTA}\ndata: {json.dumps({'type': Constants.EVENT_CONTENT_BLOCK_DELTA, 'index': text_block_index, 'delta': {'type': Constants.DELTA_TEXT, 'text': delta['content']}}, ensure_ascii=False)}\n\n"
 
-                    # Handle tool call deltas with improved incremental processing
+                    # 处理工具调用增量（改进的增量处理）
                     if "tool_calls" in delta:
                         for tc_delta in delta["tool_calls"]:
                             tc_index = tc_delta.get("index", 0)
                             
-                            # Initialize tool call tracking by index if not exists
+                            # 按索引初始化工具调用跟踪（若不存在）
                             if tc_index not in current_tool_calls:
                                 current_tool_calls[tc_index] = {
                                     "id": None,
@@ -143,16 +143,16 @@ async def convert_openai_streaming_to_claude(
                             
                             tool_call = current_tool_calls[tc_index]
                             
-                            # Update tool call ID if provided
+                            # 若提供了工具调用 ID 则更新
                             if tc_delta.get("id"):
                                 tool_call["id"] = tc_delta["id"]
                             
-                            # Update function name and start content block if we have both id and name
+                            # 更新函数名，并在 id 和 name 都齐了时开启内容块
                             function_data = tc_delta.get(Constants.TOOL_FUNCTION, {})
                             if function_data.get("name"):
                                 tool_call["name"] = function_data["name"]
                             
-                            # Start content block when we have complete initial data
+                            # 初始数据完整时开启内容块
                             if (tool_call["id"] and tool_call["name"] and not tool_call["started"]):
                                 tool_block_counter += 1
                                 claude_index = text_block_index + tool_block_counter
@@ -161,22 +161,22 @@ async def convert_openai_streaming_to_claude(
                                 
                                 yield f"event: {Constants.EVENT_CONTENT_BLOCK_START}\ndata: {json.dumps({'type': Constants.EVENT_CONTENT_BLOCK_START, 'index': claude_index, 'content_block': {'type': Constants.CONTENT_TOOL_USE, 'id': tool_call['id'], 'name': tool_call['name'], 'input': {}}}, ensure_ascii=False)}\n\n"
                             
-                            # Handle function arguments
+                            # 处理函数参数
                             if "arguments" in function_data and tool_call["started"] and function_data["arguments"] is not None:
                                 tool_call["args_buffer"] += function_data["arguments"]
                                 
-                                # Try to parse complete JSON and send delta when we have valid JSON
+                                # 尝试解析完整 JSON，拿到有效 JSON 时发送增量
                                 try:
                                     json.loads(tool_call["args_buffer"])
-                                    # If parsing succeeds and we haven't sent this JSON yet
+                                    # 若解析成功且这个 JSON 尚未发送过
                                     if not tool_call["json_sent"]:
                                         yield f"event: {Constants.EVENT_CONTENT_BLOCK_DELTA}\ndata: {json.dumps({'type': Constants.EVENT_CONTENT_BLOCK_DELTA, 'index': tool_call['claude_index'], 'delta': {'type': Constants.DELTA_INPUT_JSON, 'partial_json': tool_call['args_buffer']}}, ensure_ascii=False)}\n\n"
                                         tool_call["json_sent"] = True
                                 except json.JSONDecodeError:
-                                    # JSON is incomplete, continue accumulating
+                                    # JSON 不完整，继续累积
                                     pass
 
-                    # Handle finish reason
+                    # 处理结束原因
                     if finish_reason:
                         if finish_reason == "length":
                             final_stop_reason = Constants.STOP_MAX_TOKENS
@@ -189,7 +189,7 @@ async def convert_openai_streaming_to_claude(
                         break
 
     except Exception as e:
-        # Handle any streaming errors gracefully
+        # 优雅处理任何流式错误
         logger.error(f"Streaming error: {e}")
         import traceback
 
@@ -201,7 +201,7 @@ async def convert_openai_streaming_to_claude(
         yield f"event: error\ndata: {json.dumps(error_event, ensure_ascii=False)}\n\n"
         return
 
-    # Send final SSE events
+    # 发送最终 SSE 事件
     yield f"event: {Constants.EVENT_CONTENT_BLOCK_STOP}\ndata: {json.dumps({'type': Constants.EVENT_CONTENT_BLOCK_STOP, 'index': text_block_index}, ensure_ascii=False)}\n\n"
 
     for tool_data in current_tool_calls.values():
@@ -221,18 +221,18 @@ async def convert_openai_streaming_to_claude_with_cancellation(
     openai_client,
     request_id: str,
 ):
-    """Convert OpenAI streaming response to Claude streaming format with cancellation support."""
+    """把 OpenAI 流式响应转换为 Claude 流式格式，支持取消。"""
 
     message_id = f"msg_{uuid.uuid4().hex[:24]}"
 
-    # Send initial SSE events
+    # 发送初始 SSE 事件
     yield f"event: {Constants.EVENT_MESSAGE_START}\ndata: {json.dumps({'type': Constants.EVENT_MESSAGE_START, 'message': {'id': message_id, 'type': 'message', 'role': Constants.ROLE_ASSISTANT, 'model': original_request.model, 'content': [], 'stop_reason': None, 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}}, ensure_ascii=False)}\n\n"
 
     yield f"event: {Constants.EVENT_CONTENT_BLOCK_START}\ndata: {json.dumps({'type': Constants.EVENT_CONTENT_BLOCK_START, 'index': 0, 'content_block': {'type': Constants.CONTENT_TEXT, 'text': ''}}, ensure_ascii=False)}\n\n"
 
     yield f"event: {Constants.EVENT_PING}\ndata: {json.dumps({'type': Constants.EVENT_PING}, ensure_ascii=False)}\n\n"
 
-    # Process streaming chunks
+    # 处理流式分块
     text_block_index = 0
     tool_block_counter = 0
     current_tool_calls = {}
@@ -241,7 +241,7 @@ async def convert_openai_streaming_to_claude_with_cancellation(
 
     try:
         async for line in openai_stream:
-            # Check if client disconnected
+            # 检查客户端是否已断开
             if await http_request.is_disconnected():
                 logger.info(f"Client disconnected, cancelling request {request_id}")
                 openai_client.cancel_request(request_id)
@@ -280,16 +280,16 @@ async def convert_openai_streaming_to_claude_with_cancellation(
                     delta = choice.get("delta", {})
                     finish_reason = choice.get("finish_reason")
 
-                    # Handle text delta
+                    # 处理文本增量
                     if delta and "content" in delta and delta["content"] is not None:
                         yield f"event: {Constants.EVENT_CONTENT_BLOCK_DELTA}\ndata: {json.dumps({'type': Constants.EVENT_CONTENT_BLOCK_DELTA, 'index': text_block_index, 'delta': {'type': Constants.DELTA_TEXT, 'text': delta['content']}}, ensure_ascii=False)}\n\n"
 
-                    # Handle tool call deltas with improved incremental processing
+                    # 处理工具调用增量（改进的增量处理）
                     if "tool_calls" in delta and delta["tool_calls"]:
                         for tc_delta in delta["tool_calls"]:
                             tc_index = tc_delta.get("index", 0)
                             
-                            # Initialize tool call tracking by index if not exists
+                            # 按索引初始化工具调用跟踪（若不存在）
                             if tc_index not in current_tool_calls:
                                 current_tool_calls[tc_index] = {
                                     "id": None,
@@ -302,16 +302,16 @@ async def convert_openai_streaming_to_claude_with_cancellation(
                             
                             tool_call = current_tool_calls[tc_index]
                             
-                            # Update tool call ID if provided
+                            # 若提供了工具调用 ID 则更新
                             if tc_delta.get("id"):
                                 tool_call["id"] = tc_delta["id"]
                             
-                            # Update function name and start content block if we have both id and name
+                            # 更新函数名，并在 id 和 name 都齐了时开启内容块
                             function_data = tc_delta.get(Constants.TOOL_FUNCTION, {})
                             if function_data.get("name"):
                                 tool_call["name"] = function_data["name"]
                             
-                            # Start content block when we have complete initial data
+                            # 初始数据完整时开启内容块
                             if (tool_call["id"] and tool_call["name"] and not tool_call["started"]):
                                 tool_block_counter += 1
                                 claude_index = text_block_index + tool_block_counter
@@ -320,22 +320,22 @@ async def convert_openai_streaming_to_claude_with_cancellation(
                                 
                                 yield f"event: {Constants.EVENT_CONTENT_BLOCK_START}\ndata: {json.dumps({'type': Constants.EVENT_CONTENT_BLOCK_START, 'index': claude_index, 'content_block': {'type': Constants.CONTENT_TOOL_USE, 'id': tool_call['id'], 'name': tool_call['name'], 'input': {}}}, ensure_ascii=False)}\n\n"
                             
-                            # Handle function arguments
+                            # 处理函数参数
                             if "arguments" in function_data and tool_call["started"] and function_data["arguments"] is not None:
                                 tool_call["args_buffer"] += function_data["arguments"]
                                 
-                                # Try to parse complete JSON and send delta when we have valid JSON
+                                # 尝试解析完整 JSON，拿到有效 JSON 时发送增量
                                 try:
                                     json.loads(tool_call["args_buffer"])
-                                    # If parsing succeeds and we haven't sent this JSON yet
+                                    # 若解析成功且这个 JSON 尚未发送过
                                     if not tool_call["json_sent"]:
                                         yield f"event: {Constants.EVENT_CONTENT_BLOCK_DELTA}\ndata: {json.dumps({'type': Constants.EVENT_CONTENT_BLOCK_DELTA, 'index': tool_call['claude_index'], 'delta': {'type': Constants.DELTA_INPUT_JSON, 'partial_json': tool_call['args_buffer']}}, ensure_ascii=False)}\n\n"
                                         tool_call["json_sent"] = True
                                 except json.JSONDecodeError:
-                                    # JSON is incomplete, continue accumulating
+                                    # JSON 不完整，继续累积
                                     pass
 
-                    # Handle finish reason
+                    # 处理结束原因
                     if finish_reason:
                         if finish_reason == "length":
                             final_stop_reason = Constants.STOP_MAX_TOKENS
@@ -347,7 +347,7 @@ async def convert_openai_streaming_to_claude_with_cancellation(
                             final_stop_reason = Constants.STOP_END_TURN
 
     except HTTPException as e:
-        # Handle cancellation
+        # 处理取消
         if e.status_code == 499:
             logger.info(f"Request {request_id} was cancelled")
             error_event = {
@@ -362,7 +362,7 @@ async def convert_openai_streaming_to_claude_with_cancellation(
         else:
             raise
     except Exception as e:
-        # Handle any streaming errors gracefully
+        # 优雅处理任何流式错误
         logger.error(f"Streaming error: {e}")
         import traceback
 
@@ -374,7 +374,7 @@ async def convert_openai_streaming_to_claude_with_cancellation(
         yield f"event: error\ndata: {json.dumps(error_event, ensure_ascii=False)}\n\n"
         return
 
-    # Send final SSE events
+    # 发送最终 SSE 事件
     yield f"event: {Constants.EVENT_CONTENT_BLOCK_STOP}\ndata: {json.dumps({'type': Constants.EVENT_CONTENT_BLOCK_STOP, 'index': text_block_index}, ensure_ascii=False)}\n\n"
 
     for tool_data in current_tool_calls.values():

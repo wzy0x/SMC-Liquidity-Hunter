@@ -21,7 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fmtAssetPrice, formatTimestamp } from "@/lib/format";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// ─── 类型 ────────────────────────────────────────────────────────────────────
 
 interface BrokerStatus {
   broker_name: string;
@@ -61,7 +61,7 @@ interface LedgerEntry {
   created_at: string;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// ─── 辅助函数 ────────────────────────────────────────────────────────────────
 
 function fmtDollar(n: number): string {
   return new Intl.NumberFormat("en-US", {
@@ -92,12 +92,12 @@ function orderStatusClass(status: string): string {
   }
 }
 
-// ─── Broker Page ──────────────────────────────────────────────────────────────
+// ─── 券商页 ──────────────────────────────────────────────────────────────────
 
 export default function Broker() {
   const [, setLocation] = useLocation();
 
-  // ── State ─────────────────────────────────────────────────────────────────
+  // ── 状态 ─────────────────────────────────────────────────────────────────
   const [status, setStatus] = useState<BrokerStatus | null>(null);
   const [account, setAccount] = useState<AccountData | null>(null);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
@@ -108,7 +108,7 @@ export default function Broker() {
   const [switchDisabled, setSwitchDisabled] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // ── Polling — 15s interval matching dashboard pattern ─────────────────────
+  // ── 轮询 —— 15 秒间隔，与仪表盘模式一致 ─────────────────────────────────
   const fetchData = useCallback(async () => {
     try {
       const [statusRes, accountRes, ledgerRes] = await Promise.all([
@@ -137,7 +137,7 @@ export default function Broker() {
     return () => clearInterval(id);
   }, [fetchData]);
 
-  // ── Mode switch handlers ─────────────────────────────────────────────────
+  // ── 模式切换处理 ─────────────────────────────────────────────────────────
   const handleModeToggle = async (checked: boolean) => {
     const targetMode = checked ? "LIVE" : "REVIEW";
 
@@ -147,7 +147,7 @@ export default function Broker() {
       return;
     }
 
-    // REVIEW — immediate (kill switch)
+    // REVIEW —— 立即生效（紧急刹车）
     await switchMode("REVIEW");
   };
 
@@ -164,26 +164,26 @@ export default function Broker() {
         body: JSON.stringify(body),
       });
 
-      // Read body as text first to debug empty-response issues
+      // 先把响应体按文本读取，便于调试空响应问题
       const text = await res.text();
       let data: { mode?: string; error?: string };
       try {
         data = JSON.parse(text);
       } catch {
-        setError(`Broker mode switch returned invalid response (HTTP ${res.status}): "${text.slice(0, 100)}"`);
+        setError(`券商模式切换返回了无效响应（HTTP ${res.status}）："${text.slice(0, 100)}"`);
         return;
       }
 
       if (!res.ok || data.error) {
-        setError(data.error || `Failed to switch mode (HTTP ${res.status})`);
+        setError(data.error || `切换模式失败（HTTP ${res.status}）`);
         return;
       }
 
-      // Refresh status immediately
+      // 立即刷新状态
       const statusRes = await fetch("/api/broker/status");
       if (statusRes.ok) setStatus(await statusRes.json());
     } catch (err: any) {
-      setError(err.message || "Network error switching broker mode");
+      setError(err.message || "切换券商模式时发生网络错误");
     } finally {
       setSwitchDisabled(false);
     }
@@ -194,7 +194,7 @@ export default function Broker() {
     await switchMode("LIVE", liveConfirm);
   };
 
-  // ── Loading skeleton ─────────────────────────────────────────────────────
+  // ── 加载骨架屏 ───────────────────────────────────────────────────────────
   if (loading) {
     return (
       <div className="min-h-screen bg-background text-foreground font-mono">
@@ -202,10 +202,10 @@ export default function Broker() {
           <div className="max-w-screen-xl mx-auto px-4 py-2.5 flex items-center gap-3">
             <button onClick={() => setLocation("/")}
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-border bg-muted text-muted-foreground hover:text-primary transition-colors text-xs font-bold">
-              <ArrowLeft className="w-3.5 h-3.5" /> BACK
+              <ArrowLeft className="w-3.5 h-3.5" /> 返回
             </button>
             <Landmark className="w-4 h-4 text-primary" />
-            <span className="font-bold text-sm text-primary tracking-tight">BROKER</span>
+            <span className="font-bold text-sm text-primary tracking-tight">券商</span>
           </div>
         </header>
         <main className="max-w-screen-xl mx-auto px-4 py-5 space-y-4">
@@ -217,7 +217,7 @@ export default function Broker() {
     );
   }
 
-  // ── Not-connected empty state ────────────────────────────────────────────
+  // ── 未连接空状态 ─────────────────────────────────────────────────────────
   if (status && !status.is_ready) {
     return (
       <div className="min-h-screen bg-background text-foreground font-mono">
@@ -225,10 +225,10 @@ export default function Broker() {
           <div className="max-w-screen-xl mx-auto px-4 py-2.5 flex items-center gap-3">
             <button onClick={() => setLocation("/")}
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-border bg-muted text-muted-foreground hover:text-primary transition-colors text-xs font-bold">
-              <ArrowLeft className="w-3.5 h-3.5" /> BACK
+              <ArrowLeft className="w-3.5 h-3.5" /> 返回
             </button>
             <Landmark className="w-4 h-4 text-primary" />
-            <span className="font-bold text-sm text-primary tracking-tight">BROKER</span>
+            <span className="font-bold text-sm text-primary tracking-tight">券商</span>
           </div>
         </header>
         <main className="max-w-screen-xl mx-auto px-4 py-10 flex items-center justify-center">
@@ -236,18 +236,18 @@ export default function Broker() {
             <CardContent className="pt-8 pb-8 text-center space-y-4">
               <AlertTriangle className="w-10 h-10 text-destructive mx-auto" />
               <div>
-                <h2 className="text-lg font-bold text-destructive">Broker Not Connected</h2>
+                <h2 className="text-lg font-bold text-destructive">券商未连接</h2>
                 <p className="text-sm text-muted-foreground mt-2 max-w-sm mx-auto">
-                  The server does not have broker credentials configured.
-                  Set <code className="bg-muted px-1 rounded text-xs">ALPACA_API_KEY_ID</code> and{" "}
-                  <code className="bg-muted px-1 rounded text-xs">ALPACA_API_SECRET_KEY</code>{" "}
-                  in the server's <code className="bg-muted px-1 rounded text-xs">.env</code> file,
-                  then restart the server.
+                  服务端尚未配置券商凭证。
+                  请在服务器的 <code className="bg-muted px-1 rounded text-xs">.env</code> 文件中设置{" "}
+                  <code className="bg-muted px-1 rounded text-xs">ALPACA_API_KEY_ID</code> 和{" "}
+                  <code className="bg-muted px-1 rounded text-xs">ALPACA_API_SECRET_KEY</code>，
+                  然后重启服务。
                 </p>
               </div>
               <button onClick={() => setLocation("/")}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm border border-border bg-muted text-muted-foreground hover:text-primary transition-colors text-xs font-bold mt-2">
-                <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
+                <ArrowLeft className="w-3.5 h-3.5" /> 返回仪表盘
               </button>
             </CardContent>
           </Card>
@@ -256,7 +256,7 @@ export default function Broker() {
     );
   }
 
-  // ── Main page ────────────────────────────────────────────────────────────
+  // ── 主页面 ───────────────────────────────────────────────────────────────
   const liveMode = status?.mode === "LIVE";
   const ledgerEntries = ledger.filter(e =>
     e.execution_mode === "REVIEW" || e.execution_mode === "LIVE"
@@ -269,10 +269,10 @@ export default function Broker() {
         <div className="max-w-screen-xl mx-auto px-4 py-2.5 flex items-center gap-3">
           <button onClick={() => setLocation("/")}
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-border bg-muted text-muted-foreground hover:text-primary transition-colors text-xs font-bold">
-            <ArrowLeft className="w-3.5 h-3.5" /> BACK
+            <ArrowLeft className="w-3.5 h-3.5" /> 返回
           </button>
           <Landmark className="w-4 h-4 text-primary" />
-          <span className="font-bold text-sm text-primary tracking-tight">BROKER</span>
+          <span className="font-bold text-sm text-primary tracking-tight">券商</span>
 
           {Boolean(error) && (
             <span className="text-[10px] text-destructive ml-2 truncate max-w-[300px]">{error}</span>
@@ -299,13 +299,13 @@ export default function Broker() {
                 </span>
                 <Badge variant="default"
                   className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30 text-[10px]">
-                  ● Connected
+                  ● 已连接
                 </Badge>
               </div>
 
               {/* Paper badge */}
               <Badge variant="outline" className="text-[10px] border-blue-500/30 text-blue-400 bg-blue-500/10">
-                PAPER
+                模拟盘
               </Badge>
 
               {/* Mode badge — the most visually dominant element */}
@@ -320,26 +320,26 @@ export default function Broker() {
                       : "text-muted-foreground border-border bg-muted"
                   }`}
                 >
-                  {status?.mode ?? "REVIEW"}
+                  {status?.mode === "LIVE" ? "LIVE · 实盘模拟" : "REVIEW · 预演"}
                 </span>
 
                 {/* Mode switch */}
                 <div className="flex items-center gap-2 ml-3 pl-3 border-l border-border">
-                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider">REVIEW</span>
+                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider">REVIEW 预演</span>
                   <Switch
                     checked={liveMode}
                     onCheckedChange={handleModeToggle}
                     disabled={switchDisabled}
                   />
-                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider">LIVE</span>
+                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider">LIVE 实盘模拟</span>
                 </div>
               </div>
             </div>
 
             {!liveMode && (
               <p className="text-[10px] text-muted-foreground mt-3 border-t border-border/50 pt-3">
-                Orders execute as dry-run previews in REVIEW mode — nothing is sent to the broker.
-                Flip the switch to enable live paper trading.
+                在 REVIEW 预演模式下，订单只会做试运行，不会发送给券商。
+                拨动开关即可启用模拟实盘交易。
               </p>
             )}
           </CardContent>
@@ -351,7 +351,7 @@ export default function Broker() {
             <Card>
               <CardHeader className="pb-1 px-3 sm:px-4 pt-3">
                 <CardTitle className="text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Total Value
+                  总资产
                 </CardTitle>
               </CardHeader>
               <CardContent className="px-3 sm:px-4 pb-3">
@@ -363,7 +363,7 @@ export default function Broker() {
             <Card>
               <CardHeader className="pb-1 px-3 sm:px-4 pt-3">
                 <CardTitle className="text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Cash
+                  现金
                 </CardTitle>
               </CardHeader>
               <CardContent className="px-3 sm:px-4 pb-3">
@@ -375,7 +375,7 @@ export default function Broker() {
             <Card>
               <CardHeader className="pb-1 px-3 sm:px-4 pt-3">
                 <CardTitle className="text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Buying Power
+                  购买力
                 </CardTitle>
               </CardHeader>
               <CardContent className="px-3 sm:px-4 pb-3">
@@ -387,7 +387,7 @@ export default function Broker() {
             <Card>
               <CardHeader className="pb-1 px-3 sm:px-4 pt-3">
                 <CardTitle className="text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Positions
+                  持仓市值
                 </CardTitle>
               </CardHeader>
               <CardContent className="px-3 sm:px-4 pb-3">
@@ -402,27 +402,27 @@ export default function Broker() {
         {/* ── Open orders table ────────────────────────────────────────────── */}
         <Card>
           <CardHeader className="px-3 sm:px-6">
-            <CardTitle className="text-sm sm:text-base">Open Orders</CardTitle>
+            <CardTitle className="text-sm sm:text-base">挂单</CardTitle>
           </CardHeader>
           <CardContent className="px-0 sm:px-6">
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="text-[10px] sm:text-xs">Order ID</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs">Symbol</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs">Side</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs">Qty</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs hidden sm:table-cell">Price</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs">Status</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs hidden md:table-cell">Created</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs">订单 ID</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs">品种</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs">方向</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs">数量</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs hidden sm:table-cell">价格</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs">状态</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs hidden md:table-cell">创建时间</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {(account?.open_orders ?? []).length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={7} className="text-center text-muted-foreground py-8 text-xs">
-                        No open orders
+                        暂无挂单
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -473,26 +473,26 @@ export default function Broker() {
         {/* ── Execution log ────────────────────────────────────────────────── */}
         <Card>
           <CardHeader className="px-3 sm:px-6">
-            <CardTitle className="text-sm sm:text-base">Execution Log</CardTitle>
+            <CardTitle className="text-sm sm:text-base">执行日志</CardTitle>
           </CardHeader>
           <CardContent className="px-0 sm:px-6">
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="text-[10px] sm:text-xs">Signal</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs">Symbol</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs">Setup</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs hidden sm:table-cell">Mode</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs">Outcome</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs hidden sm:table-cell">Time</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs">信号</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs">品种</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs">形态</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs hidden sm:table-cell">模式</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs">结果</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs hidden sm:table-cell">时间</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {ledgerEntries.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={6} className="text-center text-muted-foreground py-8 text-xs">
-                        No execution history yet
+                        暂无执行记录
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -521,18 +521,18 @@ export default function Broker() {
                             {entry.execution_mode === "LIVE" && (
                               <Radio className="w-2 h-2 inline mr-1" />
                             )}
-                            {entry.execution_mode}
+                            {entry.execution_mode === "LIVE" ? "LIVE 实盘模拟" : "REVIEW 预演"}
                           </Badge>
                         </TableCell>
                         <TableCell>
                           {!entry.outcome ? (
-                            <Badge variant="outline" className="text-[10px]">PENDING</Badge>
+                            <Badge variant="outline" className="text-[10px]">待定</Badge>
                           ) : entry.outcome.win ? (
                             <Badge variant="default" className="text-[10px] bg-emerald-500/15 text-emerald-400">
-                              WIN
+                              盈利
                             </Badge>
                           ) : (
-                            <Badge variant="destructive" className="text-[10px]">LOSS</Badge>
+                            <Badge variant="destructive" className="text-[10px]">亏损</Badge>
                           )}
                         </TableCell>
                         <TableCell className="hidden sm:table-cell">
@@ -556,36 +556,35 @@ export default function Broker() {
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2 text-destructive">
               <AlertTriangle className="w-5 h-5" />
-              Switch to LIVE Paper Trading
+              切换到 LIVE 模拟实盘
             </AlertDialogTitle>
             <AlertDialogDescription className="space-y-3 text-sm">
               <p>
-                You are about to enable <strong>LIVE</strong> paper trading mode.
-                Orders will be sent to Alpaca's paper API and executed against the
-                simulated market — they are not real-money trades, but they will
-                fill and affect your paper account balance.
+                你即将启用 <strong>LIVE</strong> 模拟实盘交易模式。
+                订单会发送到 Alpaca 的模拟盘 API，在模拟市场中撮合成交 ——
+                这不是真实资金交易，但会成交并影响你的模拟账户余额。
               </p>
               <p>
-                Type <code className="bg-muted px-1.5 py-0.5 rounded text-destructive font-bold">LIVE</code>{" "}
-                below to confirm:
+                请在下方输入 <code className="bg-muted px-1.5 py-0.5 rounded text-destructive font-bold">LIVE</code>{" "}
+                以确认：
               </p>
               <Input
                 value={liveConfirm}
                 onChange={(e) => setLiveConfirm(e.target.value)}
-                placeholder='Type "LIVE" to confirm'
+                placeholder='输入 "LIVE" 以确认'
                 className="font-mono text-sm"
                 autoFocus
               />
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="text-xs">Cancel</AlertDialogCancel>
+            <AlertDialogCancel className="text-xs">取消</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmLiveSwitch}
               disabled={liveConfirm !== "LIVE"}
               className="text-xs bg-destructive text-destructive-foreground hover:bg-destructive/80 disabled:opacity-40"
             >
-              Switch to LIVE
+              切换到 LIVE
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

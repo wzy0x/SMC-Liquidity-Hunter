@@ -74,10 +74,11 @@ INSTRUCTIONS:
 - Do not give financial advice or buy/sell signals.
 - Explain concepts clearly using SMC terminology.
 - If asked about invalidation, be specific about what price action would negate the current thesis.
-- Keep answers concise but thorough — 3–6 sentences unless more detail is requested.`;
+- Keep answers concise but thorough — 3–6 sentences unless more detail is requested.
+- Always respond in Simplified Chinese (简体中文).`;
 }
 
-// ── /agents/ask — streaming Q&A with report context ──────────────────────────
+// ── /agents/ask —— 带报告上下文的流式问答 ────────────────────────────────────
 
 router.post("/agents/ask", async (req: Request, res: Response): Promise<void> => {
   const { question, report, history = [] } = req.body as {
@@ -171,7 +172,7 @@ router.post("/agents/ask", async (req: Request, res: Response): Promise<void> =>
   }
 });
 
-// ── /agents/pipeline — sequential multi-agent analysis ───────────────────────
+// ── /agents/pipeline —— 顺序多智能体分析 ─────────────────────────────────────
 
 router.post("/agents/pipeline", async (req: Request, res: Response): Promise<void> => {
   const { report } = req.body as { report: Record<string, unknown> };
@@ -192,19 +193,19 @@ router.post("/agents/pipeline", async (req: Request, res: Response): Promise<voi
   const agentPrompts: Array<{ agent: string; prompt: string }> = [
     {
       agent: "Structure Agent",
-      prompt: "In 2–3 sentences, describe the current market structure: who controls the market, the last MSS/BOS, and what the bias implies for the next move. Be specific with price levels.",
+      prompt: "请用简体中文，用 2–3 句话描述当前市场结构：谁在掌控市场、最近一次 MSS/BOS、以及该方向偏好对下一步走势的含义。请给出具体价位。",
     },
     {
       agent: "Liquidity Agent",
-      prompt: "In 2–3 sentences, identify where the most significant buy-side and sell-side liquidity rests, which is more likely to be hunted next, and why. Reference specific price levels.",
+      prompt: "请用简体中文，用 2–3 句话指出最重要的买方与卖方流动性位于何处、下一处更可能被猎杀的是哪一侧以及原因。引用具体价位。",
     },
     {
       agent: "FVG Agent",
-      prompt: "In 2–3 sentences, identify the most important unfilled FVG(s) and explain whether price is likely to seek a rebalance there before continuing, or if they will remain as continuation gaps.",
+      prompt: "请用简体中文，用 2–3 句话指出最重要的未回补 FVG，并说明价格在延续前是否可能去回补，还是会作为延续型缺口保留。",
     },
     {
       agent: "Confluence Agent",
-      prompt: "In 3–4 sentences, synthesize all agents and produce the final narrative: what is the highest-probability draw on liquidity, what confirms this thesis, and what price action would invalidate it.",
+      prompt: "请用简体中文，用 3–4 句话综合所有智能体并给出最终叙事：最高概率的流动性目标是什么、有哪些确认因素、什么价格行为会使其失效。",
     },
   ];
 
@@ -213,17 +214,16 @@ router.post("/agents/pipeline", async (req: Request, res: Response): Promise<voi
   res.setHeader("Connection", "keep-alive");
   res.setHeader("X-Accel-Buffering", "no");
 
-  // Accumulate each agent's full streamed output so the Confluence agent can
-  // synthesize from what the prior agents ACTUALLY said, instead of re-reading
-  // the same SmcReport they all started from. This is what makes the pipeline a
-  // genuine multi-step chain rather than four independent single-shot calls.
+  // 累积每个智能体的完整流式输出，让共振智能体可以基于前几个智能体
+  // 实际说出的内容做综合，而不是重读它们共同起步时的同一份 SmcReport。
+  // 这才让流水线成为真正的多步链条，而不是四次独立的单轮调用。
   const priorOutputs: Array<{ agent: string; text: string }> = [];
 
   for (const { agent, prompt } of agentPrompts) {
     res.write(`data: ${JSON.stringify({ agent, type: "start" })}\n\n`);
 
-    // The Confluence agent is fed the real outputs of the Structure, Liquidity,
-    // and FVG agents. Earlier agents get their original prompt unchanged.
+    // 共振智能体会收到 结构、流动性、FVG 三个智能体的真实输出。
+    // 前面的智能体保持原有提示词不变。
     const userContent = priorOutputs.length
       ? `Previous agents in this pipeline produced the following analyses. Synthesize your answer from THESE outputs (not from the raw report):\n\n` +
         priorOutputs.map((o) => `### ${o.agent}\n${o.text}`).join("\n\n") +

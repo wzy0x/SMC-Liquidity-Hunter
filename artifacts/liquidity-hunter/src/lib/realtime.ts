@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { apiUrl } from "./api";
 import type { SmcReport } from "@workspace/api-client-react";
 
-// ── Types ────────────────────────────────────────────────────────────────────────
+// ── 类型 ────────────────────────────────────────────────────────────────────────
 
 export interface CandleData {
   time: number;
@@ -58,7 +58,7 @@ export type StreamEvent =
   | ConnectedEvent
   | { type: "error"; symbol: string; data?: unknown };
 
-// ── Live price per timeframe ─────────────────────────────────────────────────────
+// ── 各周期实时价格 ──────────────────────────────────────────────────────────────
 
 export interface LiveTfData {
   currentPrice: number;
@@ -72,20 +72,20 @@ export interface LiveTfData {
 interface UseRealtimeStreamOptions {
   symbol: string;
   timeframes: string[];
-  /** Called when a candle closes — use this to trigger a report refetch */
+  /** K 线收盘时调用 —— 用它来触发报告重新拉取 */
   onCandleClosed?: (symbol: string, timeframe: string) => void;
-  /** Called when a report update is received from the server */
+  /** 收到服务端推送的报告更新时调用 */
   onReportUpdate?: (timeframe: string, report: SmcReport) => void;
 }
 
 interface UseRealtimeStreamResult {
-  /** Per-timeframe live price data */
+  /** 各周期实时价格数据 */
   liveData: Record<string, LiveTfData>;
-  /** Whether the SSE stream is connected */
+  /** SSE 流是否已连接 */
   connected: boolean;
-  /** Latest snapshot candles per timeframe (for chart updates) */
+  /** 各周期最新快照 K 线（用于图表更新） */
   candles: Record<string, CandleData[]>;
-  /** Manually close and reconnect the stream */
+  /** 手动关闭并重连流 */
   reconnect: () => void;
 }
 
@@ -110,7 +110,7 @@ export function useRealtimeStream({
   const connect = useCallback(() => {
     if (!symbol) return;
 
-    // Cancel previous connection
+    // 取消上一次连接
     if (abortRef.current) {
       abortRef.current.abort();
     }
@@ -155,7 +155,7 @@ export function useRealtimeStream({
               const event: StreamEvent = JSON.parse(trimmed.slice(6));
               handleEvent(event);
             } catch {
-              // skip malformed events
+              // 跳过格式错误的事件
             }
           }
         }
@@ -173,11 +173,11 @@ export function useRealtimeStream({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symbol, timeframes.join(",")]);
 
-  // Handle incoming SSE events
+  // 处理收到的 SSE 事件
   function handleEvent(event: StreamEvent) {
     switch (event.type) {
       case "connected": {
-        // Initialize state from server snapshots
+        // 用服务端快照初始化状态
         const newLiveData: Record<string, LiveTfData> = {};
         const newCandles: Record<string, CandleData[]> = {};
 
@@ -207,7 +207,7 @@ export function useRealtimeStream({
             isLive: true,
           },
         }));
-        // Update the current candle in the candle array
+        // 更新 K 线数组中的当前 K 线
         setCandles((prev) => {
           const existing = prev[tf] ?? [];
           const lastIdx = existing.findIndex((c) => c.time === event.data.time);
@@ -231,7 +231,7 @@ export function useRealtimeStream({
             isLive: false, // no open candle until next update
           },
         }));
-        // Update the closed candle in the array
+        // 更新数组中的已收盘 K 线
         setCandles((prev) => {
           const existing = prev[tf] ?? [];
           const idx = existing.findIndex((c) => c.time === event.data.time);
@@ -242,7 +242,7 @@ export function useRealtimeStream({
           }
           return { ...prev, [tf]: [...existing, event.data] };
         });
-        // Notify parent that a candle closed (trigger refetch)
+        // 通知父级 K 线已收盘（触发重新拉取）
         onCandleClosedRef.current?.(event.symbol, tf);
         break;
       }

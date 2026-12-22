@@ -1,14 +1,13 @@
 /**
- * MCP-Aware AI Agent Endpoint
+ * 支持 MCP 的 AI 智能体端点
  *
  * POST /api/agents/ask-mcp
  *
- * Instead of injecting a 3K-token system prompt with pre-computed SmcReport data,
- * this endpoint gives the AI a minimal system prompt (~200 tokens) and a list of
- * MCP tools. The AI decides which tools to call, gets live data on demand, and
- * can chain multiple tool calls for iterative reasoning.
+ * 该端点不注入带预计算 SmcReport 数据的 3K token 系统提示词，
+ * 而是给 AI 一个极简系统提示词（约 200 token）和一份 MCP 工具列表。
+ * AI 自行决定调用哪些工具、按需获取实时数据，并可串联多次工具调用做迭代推理。
  *
- * Token savings: ~15× for simple queries, ~5× for complex analyses.
+ * Token 节省：简单查询约 15 倍，复杂分析约 5 倍。
  */
 
 import { Router, type IRouter } from "express";
@@ -19,7 +18,7 @@ import { resolveLlmConfig } from "../lib/llm/provider.js";
 
 const router: IRouter = Router();
 
-// ── System prompt builder (includes dashboard context when available) ────────
+// ── 系统提示词构建器（有仪表盘上下文时一并传入） ──────────────────────────
 
 function buildMcpSystemPrompt(context?: { symbol?: string; timeframe?: string; currentPrice?: number }): string {
   let prompt = `You are an expert SMC (Smart Money Concepts) and ICT analyst with access to live market analysis tools.
@@ -52,11 +51,11 @@ Available tools:
     prompt += parts.join("\n");
   }
 
-  prompt += `\n\nAlways cite specific price levels from tool results. Do not give financial advice or buy/sell signals. Synthesize in 3-6 sentences — don't list every number from every tool, highlight only the most actionable findings.`;
+  prompt += `\n\nAlways respond in Simplified Chinese (简体中文). Always cite specific price levels from tool results. Do not give financial advice or buy/sell signals. Synthesize in 3-6 sentences — don't list every number from every tool, highlight only the most actionable findings.`;
   return prompt;
 }
 
-// ── Tool definitions (OpenAI function-calling format) ─────────────────────────
+// ── 工具定义（OpenAI 函数调用格式） ──────────────────────────────────────────
 
 const MCP_TOOLS = [
   {
@@ -226,7 +225,7 @@ const MCP_TOOLS = [
   },
 ];
 
-// ── Tool executor — routes tool calls to the tool registry ──────────────────
+// ── 工具执行器 —— 把工具调用路由到工具注册表 ────────────────────────────────
 
 async function executeToolCall(name: string, args: Record<string, unknown>): Promise<string> {
   const fn = toolRegistry.get(name);
@@ -273,7 +272,7 @@ router.post("/agents/ask-mcp", async (req: Request, res: Response): Promise<void
   ];
 
   try {
-    // ── Agent loop: AI can make multiple tool call rounds ──────────────────
+    // ── 智能体循环：AI 可以进行多轮工具调用 ──────────────────────────────
     let maxRounds = 3; // prevent infinite loops
     let streamedContent = "";
 
@@ -303,7 +302,7 @@ router.post("/agents/ask-mcp", async (req: Request, res: Response): Promise<void
         return;
       }
 
-      // Parse the SSE stream, collecting content and tool calls
+      // 解析 SSE 流，收集 content 与 tool calls
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -353,14 +352,14 @@ router.post("/agents/ask-mcp", async (req: Request, res: Response): Promise<void
           } catch { /* skip malformed */ }
         }
       }
-      // Push final tool call
+      // 压入最后一个工具调用
       if (currentToolCall) {
         toolCalls.push(currentToolCall);
       }
 
-      // If the model made tool calls, execute them and feed results back
+      // 如果模型发起了工具调用，就执行它们并把结果回传
       if (toolCalls.length > 0) {
-        // Add assistant message with tool calls
+        // 加入带工具调用的 assistant 消息
         messages.push({
           role: "assistant",
           content: assistantContent || null,
@@ -371,7 +370,7 @@ router.post("/agents/ask-mcp", async (req: Request, res: Response): Promise<void
           })),
         });
 
-        // Execute each tool and add results
+        // 逐个执行工具并加入结果
         for (const tc of toolCalls) {
           res.write(`data: ${JSON.stringify({ tool_start: tc.name })}\n\n`);
 
@@ -390,17 +389,17 @@ router.post("/agents/ask-mcp", async (req: Request, res: Response): Promise<void
 
         }
 
-        // Continue loop — AI will process tool results and respond
+        // 继续循环 —— AI 会处理工具结果并作答
         continue;
       }
 
-      // No tool calls — final response sent, done
+      // 没有工具调用 —— 最终回答已发送，结束
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
       res.end();
       return;
     }
 
-    // Max rounds exceeded
+    // 超过最大轮数
     res.write(`data: ${JSON.stringify({ done: true, note: "max tool-call rounds reached" })}\n\n`);
     res.end();
   } catch (err) {

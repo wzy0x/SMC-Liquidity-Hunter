@@ -1,144 +1,144 @@
-# Technical Report — SMC Pulse Predict (Liquidity Hunter)
+# 技术报告 — SMC Pulse Predict（Liquidity Hunter）
 
-## Executive Summary
+## 摘要
 
-SMC Pulse Predict is a full-stack financial intelligence platform that applies the Inner Circle Trader (ICT) methodology to live crypto and forex markets. It combines a deterministic algorithmic engine (which classifies institutional price action concepts in real time) with an LLM-powered analyst (which synthesises the data into natural-language institutional narratives). The result is a tool that performs, in seconds, the multi-timeframe analysis a trained SMC trader would conduct manually.
+SMC Pulse Predict 是一个全栈金融情报平台，将 Inner Circle Trader（ICT）方法论应用于实时加密货币与外汇市场。它把确定性的算法引擎（实时分类机构价格行为概念）与大模型驱动的分析师（把数据综合为自然语言的机构视角叙事）结合起来。最终得到的工具能在数秒内完成一名训练有素的 SMC 交易者需要手工完成的多周期分析。
 
-The platform processes OHLCV market data through a pipeline of 8 specialised modules — structure, liquidity, order blocks, fair value gaps, PD arrays, daily bias, SMT divergence, and draw target scoring — and surfaces the results through a high-density React dashboard, a visual chart layer with SMC overlays, and a streaming AI analyst.
-
----
-
-## Project Goals
-
-1. **Automate SMC analysis** — eliminate the 30–60 minutes a trader typically spends manually classifying structure, marking OBs/FVGs, and identifying liquidity on multiple charts
-2. **Multi-timeframe cascade** — present the top-down relationship between timeframes (HTF sets direction, LTF provides entry) in a single view
-3. **Institutional narrative** — generate a concise, machine-readable narrative of the current market context for both UI display and AI agent grounding
-4. **AI literacy layer** — embed a specialised AI analyst that can answer questions about the current market setup using ICT/SMC vocabulary
-5. **Visual confirmation** — render a TradingView-quality chart with all detected concepts overlaid, so traders can visually validate the algorithmic read
+平台通过 8 个专业化模块处理 OHLCV 行情数据 —— 结构、流动性、订单块、公允价值缺口、PD 阵列、日线偏好、SMT 背离以及目标位评分 —— 并通过高信息密度的 React 仪表盘、带 SMC 叠加层的可视化图表层以及流式 AI 分析师呈现结果。
 
 ---
 
-## System Overview
+## 项目目标
+
+1. **自动化 SMC 分析** —— 省去交易者通常在多张图表上手工分类结构、标注 OB/FVG、识别流动性所花的 30–60 分钟
+2. **多周期级联** —— 在单一视图里呈现周期之间的自上而下关系（高周期定方向，低周期给入场）
+3. **机构视角叙事** —— 为当前市场环境生成简洁、机器可读的叙事，用于界面展示和 AI 智能体锚定
+4. **AI 解读层** —— 内置能使用 ICT/SMC 词汇回答当前市场形态问题的专业 AI 分析师
+5. **视觉确认** —— 渲染 TradingView 品质的图表并叠加所有检测到的概念，让交易者可以目视验证算法解读
+
+---
+
+## 系统总览
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  React SPA (liquidity-hunter)                                    │
+│  React SPA（liquidity-hunter）                                   │
 │  Dashboard → Intelligence Sheets → Chart View → AI Chat         │
 └────────────────────┬────────────────────────────────────────────┘
                      │ REST / SSE
 ┌────────────────────▼────────────────────────────────────────────┐
-│  Express 5 API Server (api-server)                               │
+│  Express 5 API 服务（api-server）                                │
 │  ┌────────────────┐  ┌─────────────────┐  ┌──────────────────┐  │
-│  │ Analysis Route │  │  Agents Route   │  │  60s TTL Cache   │  │
+│  │ 分析路由        │  │  智能体路由      │  │  60s TTL 缓存    │  │
 │  │ GET /analysis  │  │ POST /agents    │  │  Map<key,entry>  │  │
 │  └───────┬────────┘  └────────┬────────┘  └──────────────────┘  │
 │          │                   │                                   │
 │  ┌───────▼────────┐   ┌──────▼─────────┐                        │
-│  │  SMC Engine    │   │  Fireworks AI  │                        │
-│  │  (8 modules)   │   │ DeepSeek V4 Pro│                        │
+│  │  SMC 引擎      │   │  Fireworks AI  │                        │
+│  │  （8 个模块）   │   │ DeepSeek V4 Pro│                        │
 │  └───────┬────────┘   └────────────────┘                        │
 └──────────┼──────────────────────────────────────────────────────┘
            │
     ┌──────┴──────┐
-    │  Market Data │
-    │  Binance API │  (crypto)
-    │  Yahoo Finance│ (forex)
+    │   行情数据   │
+    │  Binance API │  （加密货币）
+    │  Yahoo Finance│ （外汇）
     └─────────────┘
 ```
 
 ---
 
-## Frontend Architecture
+## 前端架构
 
-### Technology Decisions
+### 技术选型
 
-**React 18** was chosen for its concurrent features and large ecosystem. The app does not use Server-Side Rendering (SSR) — all data fetching is client-side, which simplifies deployment.
+**React 18** —— 看中其并发特性和庞大的生态。应用不做服务端渲染（SSR）—— 所有数据请求都在客户端完成，简化了部署。
 
-**TanStack Query** manages server state. Key benefits for this app:
-- Built-in deduplication: if 3 components request the same TF report, only 1 HTTP call is made
-- `staleTime: 60_000` aligns perfectly with the server's 60s cache TTL
-- Background refetch on window focus is disabled to prevent unnecessary API calls
+**TanStack Query** 管理服务端状态。对本应用的关键好处：
+- 内置去重：3 个组件请求同一周期报告时，只发 1 次 HTTP 请求
+- `staleTime: 60_000` 与服务端 60 秒缓存 TTL 完全对齐
+- 禁用窗口聚焦时的后台重新请求，避免不必要的 API 调用
 
-**Vite** provides < 100ms HMR, making the development cycle fast for iterating on the dense UI.
+**Vite** 提供 < 100ms 的 HMR，迭代这种高密度 UI 时开发体验很快。
 
-**Tailwind CSS** + **shadcn/ui**: shadcn provides accessible primitive components (Sheet, Dialog, Select) while Tailwind handles all layout and styling. The dark theme is achieved via CSS variables — `hsl(var(--bullish))` for green and `text-destructive` for red.
+**Tailwind CSS** + **shadcn/ui**：shadcn 提供可访问的基础组件（Sheet、Dialog、Select），Tailwind 负责所有布局与样式。深色主题通过 CSS 变量实现 —— `hsl(var(--bullish))` 表示绿色，`text-destructive` 表示红色。
 
-**Lightweight Charts v5**: Chosen over full TradingView charts because it is MIT-licensed, lightweight (< 100KB gzipped), and embeddable in any React app without an API key. The v5 upgrade changed the series creation API from `chart.addCandlestickSeries()` to `chart.addSeries(CandlestickSeries, options)`.
+**Lightweight Charts v5**：相比完整版 TradingView 图表，它采用 MIT 许可、体积小（gzip 后 < 100KB），且无需 API key 就能嵌入任意 React 应用。v5 升级把序列创建 API 从 `chart.addCandlestickSeries()` 改成了 `chart.addSeries(CandlestickSeries, options)`。
 
-### State Architecture
+### 状态架构
 
 ```
-Dashboard (page-level controller)
-├── Server state: TanStack Query (7 TF reports, symbol list)
-├── UI state: useState (market, symbol, style, open sheets)
-└── Derived state: useMemo (cascade roles, confluence reports)
-    ├── ConfluenceCard (presentational)
-    ├── TfAgentCard × N (presentational + tap handler)
-    ├── IntelligenceSheet (overlay, owns agent state)
-    │   ├── AgentPipeline (owns SSE stream state)
-    │   └── AgentChat (owns message history state)
-    └── ChartView (overlay, owns chart lifecycle)
+Dashboard（页面级控制器）
+├── 服务端状态：TanStack Query（7 个周期报告、品种列表）
+├── UI 状态：useState（市场、品种、风格、打开的面板）
+└── 派生状态：useMemo（级联角色、共振报告）
+    ├── ConfluenceCard（纯展示）
+    ├── TfAgentCard × N（展示 + 点击处理）
+    ├── IntelligenceSheet（浮层，持有智能体状态）
+    │   ├── AgentPipeline（持有 SSE 流状态）
+    │   └── AgentChat（持有消息历史状态）
+    └── ChartView（浮层，持有图表生命周期）
 ```
 
-No prop drilling beyond 2 levels. Components that need data receive it directly from the dashboard. Components that need to fire actions receive callbacks.
+属性透传不超过 2 层。需要数据的组件直接从仪表盘接收；需要触发动作的组件接收回调。
 
 ---
 
-## Backend Architecture
+## 后端架构
 
 ### Express 5
 
-Express 5 (currently in release candidate) was chosen for its first-class async/await support in route handlers — errors thrown in async handlers are automatically forwarded to the error handler, eliminating the `try/catch` with `next(err)` boilerplate that plagues Express 4.
+选择 Express 5（当时为候选发布版）是因为它原生支持路由处理器中的 async/await —— 异步处理器中抛出的错误会自动转发给错误处理器，免去了 Express 4 中 `try/catch` + `next(err)` 的样板代码。
 
-### Stateless Design
+### 无状态设计
 
-The server holds no persistent state. Every analysis request is computed fresh from live market data (or served from the in-process TTL cache). This means:
-- Horizontal scaling works without shared state
-- No database migrations to manage
-- Cold start is instant
+服务不保存任何持久状态。每次分析请求都基于实时行情数据重新计算（或由进程内 TTL 缓存提供）。这意味着：
+- 水平扩展无需共享状态
+- 无需管理数据库迁移
+- 冷启动瞬时完成
 
-The `lib/db` package contains a Drizzle ORM setup but is not wired to any route — it exists as a scaffold for future features (trade journal, alert history, user settings).
+`lib/db` 包包含 Drizzle ORM 配置，但尚未接入任何路由 —— 它是为未来功能（交易日志、提醒历史、用户设置）预留的脚手架。
 
 ---
 
-## AI Architecture
+## AI 架构
 
-### Model Selection
+### 模型选择
 
-**Fireworks AI** was selected as the LLM inference provider because:
-- OpenAI-compatible API — no custom SDK needed
-- Sub-second first-token latency (< 500ms typical)
-- DeepSeek V4 Pro offers strong reasoning quality with fast token streaming via Fireworks AI
-- Generous rate limits on the free tier for development
+选择 **Fireworks AI** 作为大模型推理提供商的原因：
+- OpenAI 兼容 API —— 无需自定义 SDK
+- 首 token 延迟低于一秒（典型 < 500ms）
+- DeepSeek V4 Pro 通过 Fireworks AI 提供较强的推理质量与快速 token 流
+- 免费层对开发足够宽松的速率限制
 
-**DeepSeek V4 Pro** performs well on the SMC analyst task because:
-- 128K context window accommodates the full system prompt + conversation history
-- The model has strong financial reasoning capability from training data
-- Instruction-following is reliable enough to consistently produce structured 2–4 sentence outputs per agent
-- Tool-use (function calling) support enables the MCP-aware agent to call analysis tools on demand
+**DeepSeek V4 Pro** 在 SMC 分析师任务上表现良好的原因：
+- 128K 上下文窗口足以容纳完整系统提示词 + 对话历史
+- 训练数据赋予其较强的金融推理能力
+- 指令遵循足够可靠，能为每个智能体稳定输出 2–4 句结构化文本
+- 支持工具调用（function calling），使 MCP 智能体能按需调用分析工具
 
-### Prompt Design
+### 提示词设计
 
-The system prompt is a structured text brief, not free-form prose. This was a deliberate design choice: structured prompts produce more consistent outputs because they anchor the model's response to specific numeric values rather than allowing it to speculate.
+系统提示词是结构化的文本简报，而非自由散文。这是刻意的设计选择：结构化提示词让输出更一致，因为它把模型的回答锚定到具体数值上，而不是任其猜测。
 
-The prompt includes every quantitative value the model might need:
-- Exact prices for OBs, FVGs, BSL, SSL
-- Confidence percentages
-- Session names
-- Draw target rankings with scores
+提示词包含模型可能需要的每一个量化数值：
+- OB、FVG、BSL、SSL 的精确价格
+- 置信度百分比
+- 时段名称
+- 带评分的目标位排名
 
-This grounds the model completely — it cannot hallucinate price levels because every level it might mention is literally in the context.
+这让模型被完全锚定 —— 它无法编造价位，因为它可能提到的每个价位都字面出现在上下文里。
 
-### Streaming Architecture
+### 流式架构
 
 ```
-Browser                Server              Fireworks AI
+浏览器                 服务端               Fireworks AI
    │                     │                     │
    │ POST /agents/ask    │                     │
    │────────────────────►│                     │
    │                     │ POST chat/completions│
    │                     │────────────────────►│
-   │                     │ SSE token stream     │
+   │                     │ SSE token 流         │
    │                     │◄────────────────────│
    │  data: {content:""} │                     │
    │◄────────────────────│                     │
@@ -148,67 +148,67 @@ Browser                Server              Fireworks AI
    │◄────────────────────│                     │
 ```
 
-The server acts as a streaming proxy — it receives SSE from Fireworks and re-emits it to the browser. This avoids exposing the `FIREWORKS_API_KEY` to the client and allows server-side logging and error handling.
+服务端充当流式代理 —— 接收 Fireworks 的 SSE 并重新发给浏览器。这样既不会把 `FIREWORKS_API_KEY` 暴露给客户端，又便于服务端记录日志和处理错误。
 
 ---
 
-## Trading Engine
+## 交易引擎
 
-### Design Philosophy
+### 设计理念
 
-The SMC engine is **deterministic and algorithmic** — no machine learning, no probability models trained on past data. Every detected concept follows the ICT methodology's rules:
-- Pivots are defined by price position relative to neighbours (not candle colour)
-- OBs are the last opposite-direction candle before a displacement
-- FVGs are 3-candle imbalance patterns
-- Liquidity is at swing highs/lows and equal levels
+SMC 引擎是**确定性、算法化**的 —— 没有机器学习，也没有用历史数据训练的统计模型。每个检测到的概念都遵循 ICT 方法论的规则：
+- 摆动点由价格相对相邻 K 线的位置定义（而非 K 线颜色）
+- OB 是位移之前最后一根反向 K 线
+- FVG 是三 K 线失衡形态
+- 流动性位于摆动高低点及等价位
 
-This approach was chosen because:
-1. **Interpretability**: Every output can be traced back to a specific price action rule
-2. **No training data required**: The engine works immediately on any symbol or timeframe
-3. **Consistency**: The same candle sequence always produces the same result
-4. **Alignment with the methodology**: ICT analysis is rule-based, not statistical
+选择这种方案的原因：
+1. **可解释性**：每个输出都能追溯到具体的价格行为规则
+2. **无需训练数据**：引擎在任意品种、任意周期上立即可用
+3. **一致性**：相同的 K 线序列永远产出相同结果
+4. **与方法论一致**：ICT 分析基于规则，而非统计
 
 ---
 
-## Market Data Pipeline
+## 行情数据管线
 
-### Crypto — Binance REST API
+### 加密货币 —— Binance REST API
 
 ```
 fetchBinanceCandles("BTCUSDT", "4h")
     ↓
 GET https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=4h&limit=300
     ↓
-Response: [[openTime, open, high, low, close, volume, ...], ...]
+响应：[[openTime, open, high, low, close, volume, ...], ...]
     ↓
-Map to Candle[]: { time: openTime/1000, open, high, low, close, volume }
+映射为 Candle[]：{ time: openTime/1000, open, high, low, close, volume }
     ↓
-Return 300 Candle objects
+返回 300 个 Candle 对象
 ```
 
-Binance provides accurate, millisecond-precision OHLCV data with no authentication required for market data. The public REST endpoint is rate-limited but the 60s TTL cache effectively prevents rate limit violations — each unique symbol/TF combination is fetched at most once per 60 seconds.
+Binance 提供准确、毫秒级精度的 OHLCV 数据，行情数据无需鉴权。公共 REST 端点有限流，但 60 秒 TTL 缓存能有效避免触发限流 —— 每个唯一的品种/周期组合每 60 秒最多拉取一次。
 
-### Forex — Yahoo Finance REST API
+### 外汇 —— Yahoo Finance REST API
 
 ```
 fetchYahooCandles("EURUSD=X", "1h")
     ↓
 GET https://query1.finance.yahoo.com/v8/finance/chart/EURUSD=X?interval=60m&range=60d
     ↓
-Response: { chart: { result: [{ timestamp: [], indicators: { quote: [{ open, high, low, close, volume }] } }] } }
+响应：{ chart: { result: [{ timestamp: [], indicators: { quote: [{ open, high, low, close, volume }] } }] } }
     ↓
-Zip parallel arrays into Candle[], filter nulls
+把并行数组按索引打包为 Candle[]，过滤 null
     ↓
-Return Candle objects
+返回 Candle 对象
 ```
 
-Yahoo Finance is an unofficial API and does not guarantee stability. The `range` parameter is set per-timeframe to ensure enough bars are returned (e.g., `range=60d` for hourly data to get ~360 bars).
+Yahoo Finance 是非官方 API，不保证稳定性。`range` 参数按时周期设置以确保返回足够多的柱（例如小时线用 `range=60d` 以获得约 360 根）。
 
 ---
 
-## Analysis Pipeline
+## 分析流水线
 
-### Data Flow
+### 数据流
 
 ```
 buildReport(candles, symbol, market, timeframe, options)
@@ -219,167 +219,167 @@ buildReport(candles, symbol, market, timeframe, options)
           │    ├─ classifyPivots() → HH/HL/LH/LL[]
           │    ├─ findBreaks() → BOS/CHoCH[]
           │    ├─ detectPhase(breaks, bias)
-          │    └─ return StructureResult
+          │    └─ 返回 StructureResult
           │
           ├─ analyzeFVG(candles, market)
-          │    ├─ scan 3-candle windows
-          │    ├─ track fill fractions
-          │    ├─ detect inversions
-          │    └─ return FairValueGap[]
+          │    ├─ 扫描三 K 线窗口
+          │    ├─ 跟踪回补比例
+          │    ├─ 检测反向
+          │    └─ 返回 FairValueGap[]
           │
           ├─ analyzeLiquidity(candles, tf, market)
-          │    ├─ findPivots() (shared logic)
-          │    ├─ score each pool
-          │    ├─ probabilityOfSweep per pool
-          │    └─ return LiquidityResult
+          │    ├─ findPivots()（共享逻辑）
+          │    ├─ 为每个池评分
+          │    ├─ 每个池的 probabilityOfSweep
+          │    └─ 返回 LiquidityResult
           │
           ├─ analyzeOrderBlocks(candles, fvg)
-          │    ├─ detect displacement moves
-          │    ├─ find last opposite candle
-          │    ├─ check FVG confluence
-          │    ├─ score confidence
-          │    ├─ check mitigation
-          │    └─ return OrderBlock[]
+          │    ├─ 检测位移行情
+          │    ├─ 找最后一根反向 K 线
+          │    ├─ 检查 FVG 共振
+          │    ├─ 计算置信度
+          │    ├─ 检查消耗
+          │    └─ 返回 OrderBlock[]
           │
           ├─ analyzePdArray(candles, tf)
-          │    ├─ find dealing range
-          │    ├─ compute equilibrium
-          │    └─ return PdArrayResult
+          │    ├─ 找交易区间
+          │    ├─ 计算均衡位
+          │    └─ 返回 PdArrayResult
           │
           ├─ analyzeDailyBias(dailyCandles)
-          │    ├─ structure-based bias (primary)
-          │    ├─ SMA fallback (weak)
-          │    └─ return DailyBiasResult
+          │    ├─ 基于结构的偏好（首选）
+          │    ├─ SMA 兜底（弱信号）
+          │    └─ 返回 DailyBiasResult
           │
           ├─ analyzeSMT(primaryCandles, corrCandles, ...)
-          │    ├─ align by timestamp
-          │    ├─ find diverging swing points
-          │    ├─ magnitude + timing confidence
-          │    └─ return SmtDivergence
+          │    ├─ 按时间戳对齐
+          │    ├─ 找背离摆动点
+          │    ├─ 幅度 + 时间置信度
+          │    └─ 返回 SmtDivergence
           │
-          ├─ HTF bias → OB confidence adjustment
-          │    (applied here where both bias and OBs are known)
+          ├─ 高周期偏好 → 调整 OB 置信度
+          │    （在偏好与 OB 都已知的此处应用）
           │
-          ├─ confluenceBoost() per draw target
-          │    └─ scored + ranked DrawTarget[]
+          ├─ confluenceBoost() 作用于每个目标
+          │    └─ 评分并排序后的 DrawTarget[]
           │
           ├─ deriveSessionState() → string
-          ├─ candles.slice(-100) → chart data
+          ├─ candles.slice(-100) → 图表数据
           ├─ buildMarketNarrative() → string
-          └─ return SmcReport
+          └─ 返回 SmcReport
 ```
 
 ---
 
-## Confidence Scoring
+## 置信度评分
 
-### Structure Confidence
+### 结构置信度
 
 ```
 confidence = alignedBreaks / max(1, totalBreaks)
-  where alignedBreaks = breaks whose direction matches the dominant bias
-  clamped to [0.25, 0.92]
+  其中 alignedBreaks = 方向与主导偏好一致的突破
+  限制在 [0.25, 0.92]
 ```
 
-A structure with 4 bearish BOS and 1 bullish CHoCH → `4/5 = 0.80` confidence bearish.
+4 次看跌 BOS 和 1 次看涨 CHoCH 的结构 → `4/5 = 0.80` 看跌置信度。
 
-### Order Block Confidence
+### 订单块置信度
 
-Starts at 0.50. Factors applied:
-- Displacement magnitude > 2× ATR: `+0.20`
-- FVG confluence within 0.5%: `+0.15`
-- Volume spike (crypto, 1.5× average): `+0.10`
-- Breaker block: `-0.10`
-- HTF bias aligned: `+0.12` (applied in `report.ts`)
-- Counter-trend OB: `-0.15` (applied in `report.ts`)
+初始值 0.50，应用以下因子：
+- 位移幅度 > 2× ATR：`+0.20`
+- 0.5% 范围内有 FVG 共振：`+0.15`
+- 成交量放大（加密货币，1.5× 均值）：`+0.10`
+- 破坏块：`-0.10`
+- 高周期偏好一致：`+0.12`（在 `report.ts` 中应用）
+- 逆势 OB：`-0.15`（在 `report.ts` 中应用）
 
-Clamped to [0.05, 0.97].
+限制在 [0.05, 0.97]。
 
-### Liquidity Pool Probability of Sweep
+### 流动性池扫荡概率
 
 ```
-base = exp(-distance_pct × 8)    (exponential decay by % distance)
-+ session_boost × 0.10           (London/NY overlap = max boost)
-+ recency_boost × 0.08           (formed in last 20 bars = max)
-+ touches × 0.05                 (capped at 0.20)
-+ htf_bias_boost × 0.15          (if pool type matches HTF bias)
-clamped to [0.05, 0.95]
+base = exp(-distance_pct × 8)    （按距离百分比的指数衰减）
++ session_boost × 0.10           （伦敦/纽约重叠时段加成最大）
++ recency_boost × 0.08           （最近 20 根内形成加成最大）
++ touches × 0.05                 （上限 0.20）
++ htf_bias_boost × 0.15          （池类型与高周期偏好一致时）
+限制在 [0.05, 0.95]
 ```
 
-### Draw Target Score
+### 目标位评分
 
 ```
 baseScore = liquidityPool.score × proximity × biasScore
 finalScore = baseScore × confluenceMultiplier
-  where confluenceMultiplier = 1.0
-    + (0.35 × nearOB.confidence) if OB within 0.5%
-    + 0.20 if price inside unfilled FVG
-    + 0.10 if in bias-aligned PD zone
-    + 0.08 if SMT detected
+  其中 confluenceMultiplier = 1.0
+    + (0.35 × nearOB.confidence)  若 0.5% 内存在 OB
+    + 0.20  若价格位于未回补 FVG 内
+    + 0.10  若处于与偏好一致的 PD 区域
+    + 0.08  若检测到 SMT 背离
 ```
 
 ---
 
-## Multi-Timeframe Cascade
+## 多周期级联
 
-The cascade system identifies how the three active timeframes relate to each other. For Intraday mode (M15 / H1 / H4):
+级联系统识别三个活跃周期之间如何相互关联。以日内模式（M15 / H1 / H4）为例：
 
 ```
-Sort by TF weight: H4 > H1 > M15
-Anchor = highest-weight TF with a loaded report
+按周期权重排序：H4 > H1 > M15
+锚点 = 已加载报告中权重最高的周期
 
-Roles:
-  H4  → BIAS SETTER   (sets the macro direction)
-  H1  → CONFIRMATION  (must align with H4 to validate)
-  M15 → ENTRY TRIGGER (lowest TF — seeks entry after confluence)
+角色：
+  H4  → 定方向者（BIAS SETTER，设定宏观方向）
+  H1  → 确认者（CONFIRMATION，必须与 H4 一致才算有效）
+  M15 → 入场触发者（ENTRY TRIGGER，最低周期 —— 在共振后寻找入场）
 
-Alignment check:
-  For each non-anchor TF:
-    getBias(report) === anchorBias → "Aligned"
-    getBias(report) !== anchorBias → "Counter-trend — caution"
+对齐检查：
+  对每个非锚点周期：
+    getBias(report) === anchorBias → "顺势"
+    getBias(report) !== anchorBias → "逆势 —— 谨慎"
 ```
 
-The cascade card shows this as a visual flow diagram with directional arrows. A counter-trend lower TF is flagged with a yellow warning — the trader should wait for the lower TF to flip before entering.
+级联卡片把这一逻辑显示为带方向箭头的可视化流程图。逆势的低周期会以黄色警告标出 —— 交易者应等待低周期转向后再入场。
 
 ---
 
-## Caching
+## 缓存
 
-### In-Memory TTL Cache (`routes/analysis.ts`)
+### 进程内 TTL 缓存（`routes/analysis.ts`）
 
 ```ts
 const cache = new Map<string, { data: unknown; expiresAt: number }>();
-const CACHE_TTL_MS = 60_000; // 60 seconds
+const CACHE_TTL_MS = 60_000; // 60 秒
 
 // Key: "crypto|BTCUSDT|4h|ETHUSDT"
-// Eviction: FIFO at 500 entries (prevents unbounded memory growth)
+// 淘汰策略：达到 500 条时 FIFO（防止内存无限增长）
 ```
 
-The 60s TTL was chosen to match the dashboard's auto-refresh interval. This means:
-- Fresh data on every auto-refresh cycle
-- No wasted API calls within a 60s window
-- Rate limit pressure on Binance/Yahoo is minimal
+选择 60 秒 TTL 是为了匹配仪表盘的自动刷新间隔。这意味着：
+- 每个自动刷新周期都能拿到新鲜数据
+- 60 秒窗口内不浪费 API 调用
+- 对 Binance/Yahoo 的限流压力最小
 
-The cache survives across requests but is reset on server restart. There is no distributed cache — this is intentional for the current single-process architecture.
+缓存跨请求保留，但服务重启后会重置。没有分布式缓存 —— 这对当前单进程架构是刻意为之。
 
 ---
 
 ## REST API
 
-### Endpoint Summary
+### 端点汇总
 
-| Method | Path | Description |
+| 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/health` | Health check |
-| GET | `/api/symbols` | Supported symbols list |
-| GET | `/api/analysis/crypto` | Full SMC report for crypto |
-| GET | `/api/analysis/forex` | Full SMC report for forex |
-| POST | `/api/agents/ask` | Streaming Q&A (SSE) |
-| POST | `/api/agents/pipeline` | Streaming 4-agent pipeline (SSE) |
+| GET | `/api/health` | 健康检查 |
+| GET | `/api/symbols` | 支持的品种列表 |
+| GET | `/api/analysis/crypto` | 加密货币完整 SMC 报告 |
+| GET | `/api/analysis/forex` | 外汇完整 SMC 报告 |
+| POST | `/api/agents/ask` | 流式问答（SSE） |
+| POST | `/api/agents/pipeline` | 流式 4 智能体流水线（SSE） |
 
-### Response Shape (SmcReport)
+### 响应结构（SmcReport）
 
-The `SmcReport` is the central data contract of the entire system. Every UI component and AI agent reads from the same structure:
+`SmcReport` 是整个系统的核心数据契约。每个界面组件和 AI 智能体都读取同一个结构：
 
 ```ts
 interface SmcReport {
@@ -387,105 +387,105 @@ interface SmcReport {
   market: "crypto" | "forex";
   timeframe: string;
   currentPrice: number;
-  generatedAt: number;           // Unix timestamp
-  candles: Candle[];             // Last 100 bars for chart
-  structure: StructureResult;    // Pivots, breaks, phase, bias, confidence
-  liquidity: LiquidityResult;    // BSL/SSL pools with sweep probability
-  orderBlocks: OrderBlock[];     // Active OBs with confidence
-  fvg: FairValueGap[];           // Unfilled gaps
-  pdArray: PdArrayResult;        // Premium/Discount/EQ zones
-  dailyBias: DailyBiasResult;    // HTF 1D bias with evidence
-  smt: SmtDivergence;            // Correlated pair divergence
-  draw: DrawTarget[];            // Ranked price objectives
-  narrative: string;             // Auto-generated market narrative
-  sessionState: string;          // ICT session classification
+  generatedAt: number;           // Unix 时间戳
+  candles: Candle[];             // 最近 100 根用于图表
+  structure: StructureResult;    // 摆动点、突破、阶段、偏好、置信度
+  liquidity: LiquidityResult;    // 带扫荡概率的 BSL/SSL 池
+  orderBlocks: OrderBlock[];     // 带置信度的活跃 OB
+  fvg: FairValueGap[];           // 未回补缺口
+  pdArray: PdArrayResult;        // 溢价/折价/均衡区域
+  dailyBias: DailyBiasResult;    // 带证据的高周期 1D 偏好
+  smt: SmtDivergence;            // 相关品种背离
+  draw: DrawTarget[];            // 排序后的价格目标
+  narrative: string;             // 自动生成的市场叙事
+  sessionState: string;          // ICT 时段分类
 }
 ```
 
 ---
 
-## Validation
+## 校验
 
-The server performs minimal runtime validation on query parameters (symbol is required, timeframe defaults to "4h"). The `lib/api-zod` package contains Zod schemas generated from the OpenAPI spec — these are available for use in middleware but are not currently wired to the request pipeline. The OpenAPI spec in `lib/api-spec/openapi.yaml` is the canonical API contract.
-
----
-
-## Logging
-
-Pino provides structured JSON logging. Every HTTP request logs:
-- Request: method, URL, request ID
-- Response: status code, response time in milliseconds
-
-SMC engine errors and AI agent failures are logged at `ERROR` level with the error object and relevant context (symbol, agent name).
+服务端对查询参数做最基本的运行时校验（symbol 必填，timeframe 默认 "4h"）。`lib/api-zod` 包含由 OpenAPI 规范生成的 Zod 模式 —— 可在中间件中使用，但目前尚未接入请求处理链路。`lib/api-spec/openapi.yaml` 中的 OpenAPI 规范是权威的 API 契约。
 
 ---
 
-## Current Limitations
+## 日志
 
-| Limitation | Impact | Potential Fix |
+Pino 提供结构化 JSON 日志。每个 HTTP 请求记录：
+- 请求：方法、URL、请求 ID
+- 响应：状态码、耗时（毫秒）
+
+SMC 引擎错误和 AI 智能体失败以 `ERROR` 级别记录，附带错误对象与相关上下文（品种、智能体名称）。
+
+---
+
+## 当前局限
+
+| 局限 | 影响 | 可能的修复 |
 |---|---|---|
-| Yahoo Finance unofficial API | Forex may fail under load | ✅ Fixed: Enhanced Yahoo polling (15s) + optional Finnhub WebSocket. Fallback auto-activates without API key. |
-| In-process cache not shared | Multiple server instances have independent caches | Add Redis |
-| Single CHoCH not confirmed | CHoCH without a follow-through BOS may be premature | Require a confirming BOS before classifying CHoCH as reversal |
-| No multi-candle OBs | ICT sometimes uses 2–3 candle OB zones | Extend OB detection to merge consecutive qualifying candles |
-| ~~No WebSocket live feed~~ | ~~Price updates are pull-based (60s poll)~~ | ✅ Fixed: Binance US WebSocket for crypto (multi-symbol, auto-backfill, geo-fallback). Finnhub WS / Yahoo polling for forex. SSE push to browser with report rebuild on candle close. |
-| No persistence | No trade journal, alert history, or user preferences | Add Drizzle ORM + PostgreSQL |
-| Yahoo forex gaps | Weekend gaps and holiday gaps create false pivots | Filter candles by trading-hours timestamp before analysis |
+| Yahoo Finance 非官方 API | 高负载时外汇可能失败 | ✅ 已修复：增强的 Yahoo 轮询（15s）+ 可选的 Finnhub WebSocket。无 API key 时自动启用兜底 |
+| 进程内缓存无法共享 | 多实例各自拥有独立缓存 | 接入 Redis |
+| 单个 CHoCH 未确认 | 没有跟随 BOS 的 CHoCH 可能过早 | 要求出现确认性 BOS 后才把 CHoCH 判为反转 |
+| 不支持多根 K 线 OB | ICT 有时使用 2–3 根 K 线的 OB 区域 | 扩展 OB 检测以合并连续合格 K 线 |
+| ~~没有 WebSocket 实时流~~ | ~~价格更新靠拉取（60 秒轮询）~~ | ✅ 已修复：加密货币用 Binance US WebSocket（多品种、自动回补、地域回退）。外汇用 Finnhub WS / Yahoo 轮询。K 线收盘重建报告并通过 SSE 推送到浏览器 |
+| 无持久化 | 没有交易日志、提醒历史或用户偏好 | 接入 Drizzle ORM + PostgreSQL |
+| Yahoo 外汇缺口 | 周末与节假日缺口会产生虚假摆动点 | 分析前按交易时段过滤 K 线时间戳 |
 
 ---
 
-## Security
+## 安全
 
-- No user authentication (public, read-only analysis tool)
-- `FIREWORKS_API_KEY` stored as a server-side environment secret — never exposed to the browser
-- CORS is open (all origins) — acceptable for a public analysis tool without user data
-- No user-supplied content reaches the SMC engine — all inputs are validated symbol strings and timeframe strings
-- AI endpoint bodies are typed and validated — malformed JSON returns 400
-
----
-
-## Deployment
-
-The platform is designed for deployment on Replit, which manages:
-- TLS termination and HTTPS
-- Domain routing
-- Process management (pnpm workspace workflows)
-- Secrets injection
-
-For self-hosting: run the API server and frontend as two separate processes. A reverse proxy (nginx/Caddy) routes `/api/*` to the API server and everything else to the Vite-built static files.
+- 无用户鉴权（公开、只读的分析工具）
+- `FIREWORKS_API_KEY` 作为服务端环境密钥保存 —— 绝不暴露给浏览器
+- CORS 开放（允许所有来源）—— 对不含用户数据的公开分析工具可接受
+- 没有任何用户输入进入 SMC 引擎 —— 所有输入都是经过校验的品种字符串和周期字符串
+- AI 接口请求体有类型定义与校验 —— 格式错误的 JSON 返回 400
 
 ---
 
-## Testing Strategy
+## 部署
 
-The current codebase has no automated test suite. The recommended testing approach for future implementation:
+平台设计用于部署在 Replit，由其负责：
+- TLS 终结与 HTTPS
+- 域名路由
+- 进程管理（pnpm workspace 工作流）
+- 密钥注入
 
-**SMC engine** (highest priority):
-- Unit tests for each analyser module with known candle fixtures
-- Property tests to verify invariants (e.g., "an OB's proximal must always be between proximal and distal")
-- Regression tests for the two critical bug fixes (pivot colour filter, bullish OB proximal)
-
-**API routes**:
-- Integration tests against a mock Binance/Yahoo response
-- Cache hit/miss verification
-- Error handling for upstream failures
-
-**Frontend**:
-- Component tests (React Testing Library) for IntelligenceSheet, ConfluenceCard, ChartView
-- E2E tests (Playwright) for the full dashboard flow
+自托管时：将 API 服务与前端作为两个独立进程运行。用反向代理（nginx/Caddy）把 `/api/*` 路由到 API 服务，其余全部路由到 Vite 构建出的静态文件。
 
 ---
 
-## Lessons Learned
+## 测试策略
 
-1. **Pivot colour filtering is incorrect in ICT**: The original implementation rejected swing highs that were bearish candles, suppressing many valid pivots. ICT pivots depend only on price geometry — not candle colour.
+当前代码库（编写本文时）还没有自动化测试套件。推荐未来采用的测试方法：
 
-2. **OB proximal boundary matters**: The KZO line shown to traders is the proximal level. For a bullish OB (which is a bearish candle), the proximal is the candle's `open` (top of the body) — not the `close`. Getting this wrong would show traders the wrong entry zone.
+**SMC 引擎**（最高优先级）：
+- 为每个分析模块编写基于已知 K 线夹具的单元测试
+- 用属性测试验证不变量（如"OB 的近端必须位于近端与远端之间"）
+- 为两个关键 bug 修复（摆动点颜色过滤、看涨 OB 近端）编写回归测试
 
-3. **Lightweight Charts v5 is a breaking change**: The entire series creation API changed from `chart.addCandlestickSeries()` to `chart.addSeries(CandlestickSeries, options)`. Markers also moved from `series.setMarkers()` to `createSeriesMarkers(series, markers)`.
+**API 路由**：
+- 针对模拟 Binance/Yahoo 响应的集成测试
+- 缓存命中/未命中验证
+- 上游失败时的错误处理
 
-4. **Canvas overlay over chart**: Using a `<canvas>` absolutely positioned over the Lightweight Charts container, with `pointer-events: none`, is the cleanest way to render arbitrary shapes (OB rectangles, session bands) that the library doesn't natively support. The canvas must be redrawn on every `subscribeVisibleTimeRangeChange` event.
+**前端**：
+- 针对 IntelligenceSheet、ConfluenceCard、ChartView 的组件测试（React Testing Library）
+- 完整仪表盘流程的端到端测试（Playwright）
 
-5. **Yahoo Finance nulls**: The Yahoo API returns `null` values in OHLCV arrays for hours when the market is closed. Not filtering these causes crashes in the SMC engine (division by zero in ATR, null prices in comparisons). Always filter out null candles.
+---
 
-6. **AI grounding via numbers**: Injecting exact price levels into the system prompt is far more effective than asking the model to "use the SMC concepts in the context". The model produces specific, accurate analysis when given specific, accurate numbers.
+## 经验总结
+
+1. **按 K 线颜色过滤摆动点在 ICT 中是错误的**：最初的实现把阴线形成的摆动高点拒之门外，抑制了大量有效摆动点。ICT 摆动点只取决于价格几何关系 —— 与 K 线颜色无关。
+
+2. **OB 近端边界很关键**：展示给交易者的 KZO 线就是近端水平。对于看涨 OB（本身是一根阴线），近端是 K 线的 `open`（实体顶部）—— 而不是 `close`。搞错就会把错误的入场区显示给交易者。
+
+3. **Lightweight Charts v5 是破坏性变更**：整个序列创建 API 从 `chart.addCandlestickSeries()` 改为 `chart.addSeries(CandlestickSeries, options)`。标记也从 `series.setMarkers()` 改为 `createSeriesMarkers(series, markers)`。
+
+4. **在图表上叠加画布**：把一个 `<canvas>` 绝对定位在 Lightweight Charts 容器上方、设置 `pointer-events: none`，是渲染库本身不原生支持的任意图形（OB 矩形、时段色带）的最干净方式。每次 `subscribeVisibleTimeRangeChange` 事件都必须重绘画布。
+
+5. **Yahoo Finance 的 null 值**：Yahoo API 会在休市时段返回 `null` 的 OHLCV 数组元素。不过滤这些值会导致 SMC 引擎崩溃（ATR 除零、比较中出现 null 价格）。务必过滤掉 null K 线。
+
+6. **用数字锚定 AI**：把精确价位注入系统提示词，远比让模型"使用上下文中的 SMC 概念"更有效。给定具体、准确的数字时，模型才能产出具体、准确的分析。

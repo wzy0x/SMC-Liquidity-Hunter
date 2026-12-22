@@ -28,7 +28,7 @@ function Router() {
 }
 
 function App() {
-  // Force dark mode
+  // 强制深色模式
   if (typeof document !== "undefined") {
     document.documentElement.classList.add("dark");
   }

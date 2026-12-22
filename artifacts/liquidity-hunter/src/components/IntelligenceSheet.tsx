@@ -7,7 +7,7 @@ import { AgentPipeline } from "./AgentPipeline";
 import { AgentChat } from "./AgentChat";
 import { BiasChip } from "@/components/ui/bias-chip";
 import { ConfBar } from "@/components/ui/conf-bar";
-import { fmtPrice, getBias, TF_LABEL_MAP, type Market } from "@/lib/smc-display";
+import { biasLabel, fmtPrice, getBias, TF_LABEL_MAP, type Market } from "@/lib/smc-display";
 
 type Props = {
   report: SmcReport;
@@ -34,7 +34,7 @@ function Section({ title, icon: Icon, children }: { title: string; icon: React.E
   );
 }
 
-/* ─── Trade Setup derivation ─── */
+/* ─── 交易方案推导 ─── */
 function deriveSetup(report: SmcReport) {
   const bias = report.structure.bias !== "neutral" ? report.structure.bias : report.dailyBias.bias;
   const direction = bias === "bullish" ? "long" : bias === "bearish" ? "short" : null;
@@ -56,7 +56,7 @@ function deriveSetup(report: SmcReport) {
     if (ob) {
       entryLow = Math.min(ob.proximal, ob.distal);
       entryHigh = Math.max(ob.proximal, ob.distal);
-      entrySource = ob.hasFvg ? "OB + FVG" : "Order Block";
+      entrySource = ob.hasFvg ? "OB + FVG" : "订单块";
     } else if (fvg) {
       entryLow = fvg.bottom;
       entryHigh = fvg.top;
@@ -72,7 +72,7 @@ function deriveSetup(report: SmcReport) {
     if (ob) {
       entryLow = Math.min(ob.proximal, ob.distal);
       entryHigh = Math.max(ob.proximal, ob.distal);
-      entrySource = ob.hasFvg ? "OB + FVG" : "Order Block";
+      entrySource = ob.hasFvg ? "OB + FVG" : "订单块";
     } else if (fvg) {
       entryLow = fvg.bottom;
       entryHigh = fvg.top;
@@ -80,24 +80,24 @@ function deriveSetup(report: SmcReport) {
     }
   }
 
-  /* Stop Loss */
+  /* 止损 */
   let stopLoss: number | null = null;
   let slSource = "";
   if (direction === "long") {
     const sslPrice = report.liquidity.nearestSSL?.price;
-    if (sslPrice && sslPrice < report.currentPrice) { stopLoss = sslPrice * 0.9995; slSource = "Below SSL"; }
-    else if (entryLow !== null) { stopLoss = entryLow * 0.9985; slSource = "Below entry zone"; }
+    if (sslPrice && sslPrice < report.currentPrice) { stopLoss = sslPrice * 0.9995; slSource = "SSL 下方"; }
+    else if (entryLow !== null) { stopLoss = entryLow * 0.9985; slSource = "入场区下方"; }
   } else if (direction === "short") {
     const bslPrice = report.liquidity.nearestBSL?.price;
-    if (bslPrice && bslPrice > report.currentPrice) { stopLoss = bslPrice * 1.0005; slSource = "Above BSL"; }
-    else if (entryHigh !== null) { stopLoss = entryHigh * 1.0015; slSource = "Above entry zone"; }
+    if (bslPrice && bslPrice > report.currentPrice) { stopLoss = bslPrice * 1.0005; slSource = "BSL 上方"; }
+    else if (entryHigh !== null) { stopLoss = entryHigh * 1.0015; slSource = "入场区上方"; }
   }
 
-  /* Take-profit levels */
+  /* 止盈位 */
   const tp1 = report.draw[0] ?? null;
   const tp2 = report.draw[1] ?? null;
 
-  /* R:R */
+  /* 盈亏比 */
   let rrRatio: number | null = null;
   if (entryLow !== null && entryHigh !== null && stopLoss !== null && tp1 !== null) {
     const entryMid = (entryLow + entryHigh) / 2;
@@ -106,20 +106,20 @@ function deriveSetup(report: SmcReport) {
     if (risk > 0) rrRatio = reward / risk;
   }
 
-  /* Checklist */
+  /* 检查清单 */
   const hasEntry = entryLow !== null && entryHigh !== null;
   const checklist = [
-    { label: "Daily bias confirmed",                  pass: report.dailyBias.bias === bias && bias !== "neutral" },
-    { label: "Structure aligns with direction",        pass: report.structure.bias === bias && bias !== "neutral" },
-    { label: `Price in ${direction === "long" ? "discount" : "premium"} zone`,
+    { label: "日线偏好确认",                  pass: report.dailyBias.bias === bias && bias !== "neutral" },
+    { label: "结构与方向一致",        pass: report.structure.bias === bias && bias !== "neutral" },
+    { label: `价格处于${direction === "long" ? "折价" : "溢价"}区`,
       pass: direction === "long"
         ? report.pdArray.currentBias === "discount"
         : direction === "short"
           ? report.pdArray.currentBias === "premium"
           : false },
-    { label: "OB / FVG entry zone identified",        pass: hasEntry },
-    { label: "Clear liquidity draw target",           pass: tp1 !== null },
-    { label: "SMT divergence supports direction",     pass: report.smt?.detected },
+    { label: "已识别 OB / FVG 入场区",        pass: hasEntry },
+    { label: "流动性目标清晰",           pass: tp1 !== null },
+    { label: "SMT 背离支持该方向",     pass: report.smt?.detected },
   ];
 
   const passCount = checklist.filter(c => c.pass).length;
@@ -138,14 +138,14 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
   const sslPools  = report.liquidity.pools.filter(p => (p.type === "SSL" || p.type === "EQL") && !p.wasSwept);
 
   const confidenceDrivers: string[] = [];
-  if (report.structure.confidence > 0.7)              confidenceDrivers.push("Strong structure alignment");
-  if (report.liquidity.nearestBSL || report.liquidity.nearestSSL) confidenceDrivers.push("Nearby liquidity pool identified");
-  if (liveOBs.some(ob => ob.hasFvg))                  confidenceDrivers.push("OB + FVG confluence detected");
-  if (report.structure.breaks.length > 0)             confidenceDrivers.push("Recent BOS/MSS displacement");
-  if (report.dailyBias.consecutiveDays >= 3)          confidenceDrivers.push(`${report.dailyBias.consecutiveDays}-day consecutive bias`);
-  if (report.smt?.detected)                            confidenceDrivers.push(`SMT divergence: ${report.smt.type?.replace("_", " ")}`);
-  if (report.pdArray.currentBias !== "equilibrium")   confidenceDrivers.push(`Price in ${report.pdArray.currentBias} zone`);
-  if (confidenceDrivers.length === 0)                 confidenceDrivers.push("Insufficient confluence — wait for clearer setup");
+  if (report.structure.confidence > 0.7)              confidenceDrivers.push("强结构一致性");
+  if (report.liquidity.nearestBSL || report.liquidity.nearestSSL) confidenceDrivers.push("附近存在流动性池");
+  if (liveOBs.some(ob => ob.hasFvg))                  confidenceDrivers.push("检测到 OB + FVG 共振");
+  if (report.structure.breaks.length > 0)             confidenceDrivers.push("近期出现 BOS/MSS 位移");
+  if (report.dailyBias.consecutiveDays >= 3)          confidenceDrivers.push(`连续 ${report.dailyBias.consecutiveDays} 天同向偏好`);
+  if (report.smt?.detected)                            confidenceDrivers.push(`SMT 背离：${report.smt.type?.replace("_", " ")}`);
+  if (report.pdArray.currentBias !== "equilibrium")   confidenceDrivers.push(`价格处于 ${report.pdArray.currentBias} 区`);
+  if (confidenceDrivers.length === 0)                 confidenceDrivers.push("共振不足 —— 等待更清晰的形态");
 
   const setup = deriveSetup(report);
   const [copied, setCopied] = useState(false);
@@ -154,63 +154,63 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
   function buildTradePlan(): string {
     const hr = "═".repeat(44);
     const ts = new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
-    const dirLabel = setup.direction === "long" ? "▲ LONG" : setup.direction === "short" ? "▼ SHORT" : "NEUTRAL";
-    const gradeLabel = setup.grade === "wait" ? "WAIT" : `GRADE ${setup.grade}`;
+    const dirLabel = setup.direction === "long" ? "▲ 做多" : setup.direction === "short" ? "▼ 做空" : "中性";
+    const gradeLabel = setup.grade === "wait" ? "等待" : `${setup.grade} 级`;
 
     const lines: string[] = [
       hr,
-      "  SMC PULSE PREDICT — Trade Plan",
+      "  SMC PULSE PREDICT —— 交易方案",
       `  ${report.symbol} · ${report.timeframe.toUpperCase()} · ${ts}`,
       hr,
       "",
-      `  DIRECTION : ${dirLabel}   |   ${gradeLabel} (${setup.passCount}/6 confluence)`,
+      `  方向 : ${dirLabel}   |   ${gradeLabel}（${setup.passCount}/6 共振）`,
       "",
-      "─── LEVELS ───────────────────────────────",
+      "─── 价位 ─────────────────────────────────",
     ];
 
     if (setup.entryLow !== null && setup.entryHigh !== null) {
-      lines.push(`  Entry Zone  : ${fmtPrice(setup.entryLow, market)} – ${fmtPrice(setup.entryHigh, market)}  (${setup.entrySource})`);
+      lines.push(`  入场区      : ${fmtPrice(setup.entryLow, market)} – ${fmtPrice(setup.entryHigh, market)}  (${setup.entrySource})`);
     } else {
-      lines.push("  Entry Zone  : No zone — wait for price to return to OB/FVG");
+      lines.push("  入场区      : 暂无区域 —— 等待价格回到 OB/FVG");
     }
 
     if (setup.stopLoss !== null) {
-      lines.push(`  Stop Loss   : ${fmtPrice(setup.stopLoss, market)}  (${setup.slSource})`);
+      lines.push(`  止损        : ${fmtPrice(setup.stopLoss, market)}  (${setup.slSource})`);
     } else {
-      lines.push("  Stop Loss   : Pending entry zone confirmation");
+      lines.push("  止损        : 等待入场区确认");
     }
 
     if (setup.tp1) {
-      const rrStr = setup.rrRatio !== null ? `  |  R:R 1:${setup.rrRatio.toFixed(2)}` : "";
-      lines.push(`  Target 1    : ${fmtPrice(setup.tp1.price, market)}  (${setup.tp1.label})${rrStr}`);
+      const rrStr = setup.rrRatio !== null ? `  |  盈亏比 1:${setup.rrRatio.toFixed(2)}` : "";
+      lines.push(`  目标 1      : ${fmtPrice(setup.tp1.price, market)}  (${setup.tp1.label})${rrStr}`);
     }
     if (setup.tp2) {
-      lines.push(`  Target 2    : ${fmtPrice(setup.tp2.price, market)}  (${setup.tp2.label})`);
+      lines.push(`  目标 2      : ${fmtPrice(setup.tp2.price, market)}  (${setup.tp2.label})`);
     }
 
     lines.push("");
-    lines.push("─── ENTRY CHECKLIST ──────────────────────");
+    lines.push("─── 入场检查清单 ─────────────────────────");
     for (const item of setup.checklist) {
       lines.push(`  ${item.pass ? "✓" : "✗"} ${item.label}`);
     }
 
     lines.push("");
-    lines.push("─── CONFIDENCE DRIVERS ───────────────────");
+    lines.push("─── 置信度驱动因素 ───────────────────────");
     for (const d of confidenceDrivers) {
       lines.push(`  • ${d}`);
     }
 
     lines.push("");
-    lines.push("─── MARKET CONTEXT ───────────────────────");
-    lines.push(`  Structure   : ${bias.toUpperCase()}  |  Conf ${Math.round(report.structure.confidence * 100)}%`);
-    lines.push(`  Daily Bias  : ${report.dailyBias.bias.toUpperCase()}  (${report.dailyBias.consecutiveDays}d consecutive)`);
-    lines.push(`  PD Array    : ${report.pdArray.currentBias.toUpperCase()}`);
-    if (report.liquidity.nearestBSL) lines.push(`  BSL Above   : ${fmtPrice(report.liquidity.nearestBSL.price, market)}`);
-    if (report.liquidity.nearestSSL) lines.push(`  SSL Below   : ${fmtPrice(report.liquidity.nearestSSL.price, market)}`);
-    if (report.smt?.detected) lines.push(`  SMT Signal  : ${report.smt.type?.replace("_", " ").toUpperCase() ?? "detected"}`);
+    lines.push("─── 市场背景 ─────────────────────────────");
+    lines.push(`  结构        : ${biasLabel(bias)}  |  置信度 ${Math.round(report.structure.confidence * 100)}%`);
+    lines.push(`  日线偏好    : ${biasLabel(report.dailyBias.bias)}  (连续 ${report.dailyBias.consecutiveDays} 天)`);
+    lines.push(`  PD 阵列     : ${report.pdArray.currentBias.toUpperCase()}`);
+    if (report.liquidity.nearestBSL) lines.push(`  上方 BSL    : ${fmtPrice(report.liquidity.nearestBSL.price, market)}`);
+    if (report.liquidity.nearestSSL) lines.push(`  下方 SSL    : ${fmtPrice(report.liquidity.nearestSSL.price, market)}`);
+    if (report.smt?.detected) lines.push(`  SMT 信号    : ${report.smt.type?.replace("_", " ").toUpperCase() ?? "detected"}`);
 
     lines.push("");
-    lines.push("  Generated by SMC Pulse Predict");
+    lines.push("  由 SMC Pulse Predict 生成");
     lines.push(hr);
 
     return lines.join("\n");
@@ -263,11 +263,11 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
           {isChartable(report.symbol) && (
             <button
               onClick={() => setShowTvChart(true)}
-              title="Open professional TradingView chart with indicators and drawing tools"
+              title="打开 TradingView 专业图表（含指标与画图工具）"
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-border bg-muted text-muted-foreground hover:text-primary hover:border-primary/50 transition-colors text-[10px] font-bold uppercase tracking-wider"
             >
               <ExternalLink className="w-3 h-3" />
-              <span className="hidden sm:inline">Pro Chart</span>
+              <span className="hidden sm:inline">专业图表</span>
             </button>
           )}
 
@@ -289,11 +289,11 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
             )}
 
             {/* ══ 0. Trade Setup Summary ══ */}
-            <Section title="Trade Setup Summary" icon={Target}>
+            <Section title="交易方案摘要" icon={Target}>
               {/* Cascade context banner */}
               {anchorTf && anchorBias && role && (
                 <div className={`flex items-center gap-2 px-3 py-2 rounded-sm border text-[11px] mb-2 ${
-                  role === "BIAS SETTER"
+                  role === "定方向"
                     ? "bg-primary/10 border-primary/30 text-primary"
                     : bias === anchorBias
                       ? "bg-[hsl(var(--bullish))]/8 border-[hsl(var(--bullish))]/25 text-[hsl(var(--bullish))]"
@@ -301,12 +301,12 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                 }`}>
                   <span className="font-bold uppercase tracking-wider">{role}</span>
                   <span className="text-muted-foreground">·</span>
-                  {role === "BIAS SETTER" ? (
+                  {role === "定方向" ? (
                     <span>{TF_LABEL_MAP[report.timeframe] ?? report.timeframe.toUpperCase()} sets the direction for lower timeframes</span>
                   ) : bias === anchorBias ? (
-                    <span>Confirms {TF_LABEL_MAP[anchorTf] ?? anchorTf} {anchorBias} bias ✓</span>
+                    <span>确认 {TF_LABEL_MAP[anchorTf] ?? anchorTf} {biasLabel(anchorBias)} 偏好 ✓</span>
                   ) : (
-                    <span>⚠ Counter-trend vs {TF_LABEL_MAP[anchorTf] ?? anchorTf} anchor ({anchorBias}) — higher risk</span>
+                    <span>⚠ 逆势（对比 {TF_LABEL_MAP[anchorTf] ?? anchorTf} 锚点，{biasLabel(anchorBias)}）—— 风险更高</span>
                   )}
                 </div>
               )}
@@ -315,16 +315,16 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
               <div className="flex items-center justify-between mb-1">
                 <div className="flex items-center gap-2">
                   <span className={`text-xs font-bold px-2.5 py-1 rounded-sm border ${gradeColor}`}>
-                    {setup.grade === "wait" ? "WAIT" : `GRADE  ${setup.grade}`}
+                    {setup.grade === "wait" ? "等待" : `${setup.grade} 级`}
                   </span>
                   {setup.direction && (
                     <span className={`text-xs font-bold uppercase ${dirColor}`}>
-                      {setup.direction === "long" ? "▲ LONG" : "▼ SHORT"}
+                      {setup.direction === "long" ? "▲ 做多" : "▼ 做空"}
                     </span>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-muted-foreground">{setup.passCount}/6 confluence</span>
+                  <span className="text-[10px] text-muted-foreground">{setup.passCount}/6 共振</span>
                   <button
                     onClick={copyTradePlan}
                     className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm border text-[10px] font-semibold transition-all
@@ -333,8 +333,8 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                         : "border-border bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground"}`}
                   >
                     {copied
-                      ? <><ClipboardCheck className="w-3 h-3" /> Copied!</>
-                      : <><Copy className="w-3 h-3" /> Copy Plan</>}
+                      ? <><ClipboardCheck className="w-3 h-3" /> 已复制！</>
+                      : <><Copy className="w-3 h-3" /> 复制方案</>}
                   </button>
                 </div>
               </div>
@@ -344,7 +344,7 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                 {/* Entry zone */}
                 <div className="grid grid-cols-[110px_1fr] border-b border-border/60">
                   <div className="px-3 py-2.5 bg-muted/30 border-r border-border/60">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Entry Zone</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">入场区</p>
                     {setup.entrySource && <p className="text-[9px] text-primary/60 mt-0.5">{setup.entrySource}</p>}
                   </div>
                   <div className="px-3 py-2.5 flex items-center">
@@ -355,7 +355,7 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                         {fmtPrice(setup.entryHigh, market)}
                       </span>
                     ) : (
-                      <span className="text-xs text-muted-foreground italic">No zone identified — wait for price to return to OB/FVG</span>
+                      <span className="text-xs text-muted-foreground italic">未识别到区域 —— 等待价格回到 OB/FVG</span>
                     )}
                   </div>
                 </div>
@@ -363,7 +363,7 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                 {/* Stop Loss */}
                 <div className="grid grid-cols-[110px_1fr] border-b border-border/60">
                   <div className="px-3 py-2.5 bg-muted/30 border-r border-border/60">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Stop Loss</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">止损</p>
                     {setup.slSource && <p className="text-[9px] text-destructive/60 mt-0.5">{setup.slSource}</p>}
                   </div>
                   <div className="px-3 py-2.5 flex items-center gap-3">
@@ -372,7 +372,7 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                         {fmtPrice(setup.stopLoss, market)}
                       </span>
                     ) : (
-                      <span className="text-xs text-muted-foreground italic">Pending entry zone</span>
+                      <span className="text-xs text-muted-foreground italic">等待入场区</span>
                     )}
                   </div>
                 </div>
@@ -380,7 +380,7 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                 {/* TP 1 */}
                 <div className={`grid grid-cols-[110px_1fr] ${setup.tp2 ? "border-b border-border/60" : ""}`}>
                   <div className="px-3 py-2.5 bg-muted/30 border-r border-border/60">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Target 1</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">目标 1</p>
                     {setup.tp1 && <p className="text-[9px] text-[hsl(var(--bullish))]/60 mt-0.5 truncate">{setup.tp1.label}</p>}
                   </div>
                   <div className="px-3 py-2.5 flex items-center gap-3">
@@ -400,7 +400,7 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                         )}
                       </>
                     ) : (
-                      <span className="text-xs text-muted-foreground italic">No draw target</span>
+                      <span className="text-xs text-muted-foreground italic">暂无目标</span>
                     )}
                   </div>
                 </div>
@@ -409,7 +409,7 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                 {setup.tp2 && (
                   <div className="grid grid-cols-[110px_1fr]">
                     <div className="px-3 py-2.5 bg-muted/30 border-r border-border/60">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Target 2</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">目标 2</p>
                       <p className="text-[9px] text-[hsl(var(--bullish))]/60 mt-0.5 truncate">{setup.tp2.label}</p>
                     </div>
                     <div className="px-3 py-2.5 flex items-center">
@@ -423,7 +423,7 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
 
               {/* Confluence checklist */}
               <div className="mt-3 space-y-1">
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-2">Entry Checklist</p>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-2">入场检查清单</p>
                 {setup.checklist.map((item, i) => (
                   <div key={i} className="flex items-center gap-2 text-[11px]">
                     <span className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${item.pass ? "bg-[hsl(var(--bullish))]/20" : "bg-muted"}`}>
@@ -442,24 +442,24 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
               {setup.grade === "wait" && (
                 <div className="mt-2 flex items-start gap-2 text-[11px] text-muted-foreground bg-muted/30 rounded-sm px-3 py-2 border border-border/50">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-yellow-400" />
-                  <span>Fewer than 3 confluence factors present. Wait for clearer alignment before entering.</span>
+                  <span>共振因子少于 3 项。等待更清晰的一致性后再入场。</span>
                 </div>
               )}
             </Section>
 
             {/* ══ 1. Structure ══ */}
-            <Section title="Structure" icon={Activity}>
+            <Section title="结构" icon={Activity}>
               <div className="grid grid-cols-3 gap-2">
                 <div className="bg-muted/40 rounded-sm p-2.5">
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Current Bias</p>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">当前偏好</p>
                   <BiasChip bias={bias} />
                 </div>
                 <div className="bg-muted/40 rounded-sm p-2.5">
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Trend</p>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">趋势</p>
                   <span className="text-xs font-bold uppercase">{report.structure.trend}</span>
                 </div>
                 <div className="bg-muted/40 rounded-sm p-2.5">
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Phase</p>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">阶段</p>
                   <span className={`text-[10px] font-bold uppercase tracking-wide ${
                     report.structure.phase === "expansion"    ? "text-[hsl(var(--bullish))]" :
                     report.structure.phase === "continuation" ? "text-primary" :
@@ -481,7 +481,7 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                   </div>
                 </div>
               )}
-              <ConfBar fraction={report.structure.confidence} label="Confidence" />
+              <ConfBar fraction={report.structure.confidence} label="置信度" />
               {report.structure.evidence && report.structure.evidence.length > 0 && (
                 <div className="mt-1 space-y-0.5">
                   {report.structure.evidence.map((ev, i) => (
@@ -492,10 +492,10 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
             </Section>
 
             {/* ══ 2. Liquidity Map ══ */}
-            <Section title="Liquidity Map" icon={Layers}>
+            <Section title="流动性地图" icon={Layers}>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <p className="text-[10px] text-[hsl(var(--bullish))] font-semibold uppercase tracking-wider mb-1.5">BSL Above</p>
+                  <p className="text-[10px] text-[hsl(var(--bullish))] font-semibold uppercase tracking-wider mb-1.5">上方 BSL</p>
                   <div className="space-y-1">
                     {bslPools.slice(0, 4).map((p, i) => (
                       <div key={i} className="flex items-center justify-between text-[11px]">
@@ -512,11 +512,11 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                         </div>
                       </div>
                     ))}
-                    {bslPools.length === 0 && <p className="text-[10px] text-muted-foreground italic">None identified</p>}
+                    {bslPools.length === 0 && <p className="text-[10px] text-muted-foreground italic">未识别到</p>}
                   </div>
                 </div>
                 <div>
-                  <p className="text-[10px] text-destructive font-semibold uppercase tracking-wider mb-1.5">SSL Below</p>
+                  <p className="text-[10px] text-destructive font-semibold uppercase tracking-wider mb-1.5">下方 SSL</p>
                   <div className="space-y-1">
                     {sslPools.slice(0, 4).map((p, i) => (
                       <div key={i} className="flex items-center justify-between text-[11px]">
@@ -533,22 +533,22 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                         </div>
                       </div>
                     ))}
-                    {sslPools.length === 0 && <p className="text-[10px] text-muted-foreground italic">None identified</p>}
+                    {sslPools.length === 0 && <p className="text-[10px] text-muted-foreground italic">未识别到</p>}
                   </div>
                 </div>
               </div>
               {report.liquidity.pools.filter(p => p.type === "EQH" || p.type === "EQL").slice(0, 4).map((p, i) => (
                 <div key={i} className="flex items-center justify-between text-[11px] bg-yellow-500/10 border border-yellow-500/20 rounded-sm px-2.5 py-1.5">
-                  <span className="text-yellow-400 font-semibold">{p.type === "EQH" ? "Equal Highs" : "Equal Lows"}</span>
+                  <span className="text-yellow-400 font-semibold">{p.type === "EQH" ? "等高点" : "等低点"}</span>
                   <span className="font-mono text-muted-foreground">{fmtPrice(p.price, market)}</span>
-                  <span className="text-[10px] text-muted-foreground">Engineered target</span>
+                  <span className="text-[10px] text-muted-foreground">工程化目标</span>
                 </div>
               ))}
             </Section>
 
             {/* ══ 3. Imbalance Zones ══ */}
-            <Section title="Imbalance Zones" icon={BarChart2}>
-              {unfilledFVGs.length === 0 && <p className="text-xs text-muted-foreground italic">No significant unfilled FVGs</p>}
+            <Section title="失衡区" icon={BarChart2}>
+              {unfilledFVGs.length === 0 && <p className="text-xs text-muted-foreground italic">没有显著的未回补 FVG</p>}
               <div className="space-y-1.5">
                 {unfilledFVGs.slice(-6).reverse().map((g, i) => (
                   <div key={i} className={`flex items-center gap-2 px-2.5 py-1.5 rounded-sm border text-[11px] ${g.type === "bullish" ? "border-[hsl(var(--bullish))]/20 bg-[hsl(var(--bullish))]/5" : "border-destructive/20 bg-destructive/5"}`}>
@@ -557,14 +557,14 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                     <div className="w-12 h-1 bg-muted rounded-full overflow-hidden">
                       <div className="h-full bg-primary rounded-full" style={{ width: `${Math.round(g.fillFraction * 100)}%` }} />
                     </div>
-                    {g.isInversion && <span className="text-[10px] bg-yellow-500/20 text-yellow-400 px-1 rounded-sm">INV</span>}
+                    {g.isInversion && <span className="text-[10px] bg-yellow-500/20 text-yellow-400 px-1 rounded-sm">反向</span>}
                   </div>
                 ))}
               </div>
             </Section>
 
             {/* ══ 4. Order Flow ══ */}
-            <Section title="Order Flow" icon={Activity}>
+            <Section title="订单流" icon={Activity}>
               <div className="space-y-1.5">
                 {report.structure.breaks.slice(-5).reverse().map((b, i) => (
                   <div key={i} className="flex items-center gap-2 text-[11px]">
@@ -573,14 +573,14 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                     <span className="font-mono text-muted-foreground">@ {fmtPrice(b.price, market)}</span>
                   </div>
                 ))}
-                {report.structure.breaks.length === 0 && <p className="text-xs text-muted-foreground italic">No recent structure breaks</p>}
+                {report.structure.breaks.length === 0 && <p className="text-xs text-muted-foreground italic">近期没有结构突破</p>}
               </div>
               {liveOBs.length > 0 && (
                 <div className="mt-2 space-y-1">
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Live Order Blocks</p>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider">有效订单块</p>
                   {liveOBs.slice(0, 5).map((ob, i) => (
                     <div key={i} className="flex items-center gap-2 text-[11px]">
-                      <span className={`text-[10px] font-bold ${ob.type === "bullish" ? "text-[hsl(var(--bullish))]" : "text-destructive"}`}>{ob.type === "bullish" ? "BULL" : "BEAR"}</span>
+                      <span className={`text-[10px] font-bold ${ob.type === "bullish" ? "text-[hsl(var(--bullish))]" : "text-destructive"}`}>{ob.type === "bullish" ? "看涨" : "看跌"}</span>
                       <span className="font-mono text-muted-foreground">{fmtPrice(ob.proximal, market)} → {fmtPrice(ob.distal, market)}</span>
                       {ob.hasFvg && <span className="text-[10px] bg-primary/20 text-primary px-1 rounded-sm">FVG</span>}
                       {ob.confidence != null && (
@@ -597,7 +597,7 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
             </Section>
 
             {/* ══ 5. Confidence Drivers ══ */}
-            <Section title="Confidence Drivers" icon={Zap}>
+            <Section title="置信度驱动因素" icon={Zap}>
               <div className="space-y-1.5">
                 {confidenceDrivers.map((driver, i) => (
                   <div key={i} className="flex items-center gap-2 text-[11px]">
@@ -607,12 +607,12 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
                 ))}
               </div>
               <div className="mt-3 space-y-1.5">
-                <ConfBar fraction={report.structure.confidence} label="Structure" />
-                <ConfBar fraction={report.dailyBias.strength} label="Daily Bias" />
+                <ConfBar fraction={report.structure.confidence} label="结构" />
+                <ConfBar fraction={report.dailyBias.strength} label="日线偏好" />
                 {report.smt?.detected && <ConfBar fraction={report.smt.confidence} label="SMT" />}
               </div>
               <div className="mt-3 space-y-1">
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Draw on Liquidity</p>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wider">流动性目标</p>
                 {report.draw.slice(0, 3).map((d, i) => (
                   <div key={i} className="space-y-0.5">
                     <div className="flex items-center gap-2 text-[11px]">
@@ -633,7 +633,7 @@ export function IntelligenceSheet({ report, market, onClose, anchorTf, anchorBia
             </Section>
 
             {/* ══ 6. Agent Pipeline ══ */}
-            <Section title="Agent Pipeline" icon={Zap}>
+            <Section title="智能体流水线" icon={Zap}>
               <AgentPipeline report={report} />
             </Section>
 

@@ -1,32 +1,31 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# SMC Pulse Predict — AMD Developer Cloud Deployment (MI300X)
+# SMC Pulse Predict —— AMD Developer Cloud 部署（MI300X）
 # ──────────────────────────────────────────────────────────────────────────────
-# Co-locates the vLLM inference server (ROCm/MI300X) with the SMC API server.
+# 把 vLLM 推理服务（ROCm/MI300X）与 SMC API 服务同机部署。
 #
-# Quick start (see README.md for full guide):
-#   1. ./setup.sh                               # one-time VM provisioning
-#   2. cp .env.amd .env                         # review & edit MODEL if desired
-#   3. docker compose up -d                     # start the stack
-#   4. curl http://<vm-ip>:3001/api/healthz     # verify API server
-#   5. curl http://<vm-ip>:8000/v1/models       # verify vLLM
+# 快速开始（完整指南见 README.md）：
+#   1. ./setup.sh                               # 一次性虚拟机初始化
+#   2. cp .env.amd .env                         # 按需查看并修改模型
+#   3. docker compose up -d                     # 启动整个栈
+#   4. curl http://<vm-ip>:3001/api/healthz     # 验证 API 服务
+#   5. curl http://<vm-ip>:8000/v1/models       # 验证 vLLM
 # ──────────────────────────────────────────────────────────────────────────────
 
 version: "3.9"
 
-# ── Canonical defaults ───────────────────────────────────────────────────────
-# .env.amd is the single source of truth for all configurable values.  Docker
-# Compose reads .env at startup, so the workflow is:
-#     cp .env.amd .env   →   edit .env   →   docker compose up -d
+# ── 标准默认值 ───────────────────────────────────────────────────────────────
+# .env.amd 是所有可配置值的唯一事实来源。Docker Compose 在启动时读取 .env，
+# 所以工作流是：
+#     cp .env.amd .env   →   编辑 .env   →   docker compose up -d
 #
-# The ${VAR:-fallback} expressions below are last-resort safety nets that only
-# activate when no .env file is present.  When changing the default model or
-# parser, update .env.amd first; the fallbacks here mirror it but must be kept
-# in sync manually (Compose cannot YAML-merge into string values or env-var
-# defaults, so there's no way to define these defaults once and reference them).
+# 下面的 ${VAR:-fallback} 表达式是最后的兜底，只在没有 .env 文件时生效。
+# 修改默认模型或解析器时，请先改 .env.amd；这里的兜底是它的镜像，
+# 但必须手工保持同步（Compose 无法对字符串值或环境变量默认值做 YAML 合并，
+# 所以没法只定义一次再引用）。
 # ──────────────────────────────────────────────────────────────────────────────
 
 services:
-  # ── vLLM Inference Server (ROCm on MI300X) ──────────────────────────────────
+  # ── vLLM 推理服务（MI300X 上的 ROCm） ───────────────────────────────────────
   vllm:
     image: vllm/vllm-openai-rocm:latest
     restart: unless-stopped
@@ -50,10 +49,9 @@ services:
     volumes:
       - vllm-cache:/root/.cache/vllm
       - hf-cache:/root/.cache/huggingface
-    # --trust-remote-code (below) executes arbitrary Python from the HuggingFace
-    # model repo at load time — a supply-chain risk.  Currently required for
-    # Gemma 4 on ROCm because the model ships custom modeling code.  Remove it
-    # if you switch to a model that does not bundle custom code.
+    # 下面的 --trust-remote-code 会在加载时执行 HuggingFace 模型仓库中的任意
+    # Python 代码 —— 这是供应链风险。目前 Gemma 4 在 ROCm 上需要它，因为模型
+    # 自带自定义建模代码。若换成不带自定义代码的模型，请移除该参数。
     command: >
       --model ${LLM_MODEL:-google/gemma-4-26B-A4B-it}
       --host 0.0.0.0
@@ -74,7 +72,7 @@ services:
       retries: 10
       start_period: 600s
 
-  # ── SMC API Server ──────────────────────────────────────────────────────────
+  # ── SMC API 服务 ────────────────────────────────────────────────────────────
   api:
     build:
       context: ../../
@@ -88,15 +86,14 @@ services:
       - NODE_ENV=production
       - PORT=${API_PORT:-3001}
       - MCP_PORT=${MCP_PORT:-3002}
-      # LLM_PROVIDER is an env var (not a bare literal) so you can override it
-      # via .env to test against fireworks/openai while still running on the
-      # AMD VM — e.g. LLM_PROVIDER=fireworks.  The vllm container will still
-      # start (depends_on is unconditional), but the API server will route to
-      # the provider you choose.
+      # LLM_PROVIDER 用环境变量（而非字面量），这样可以在 AMD 虚拟机上
+      # 通过 .env 覆盖它去测试 fireworks/openai —— 例如 LLM_PROVIDER=fireworks。
+      # vllm 容器仍会启动（depends_on 是无条件的），但 API 服务会把请求
+      # 路由到你选择的提供商。
       - LLM_PROVIDER=${LLM_PROVIDER:-amd}
       - LLM_BASE_URL=${LLM_BASE_URL:-http://vllm:8000/v1}
       - LLM_API_KEY=not-needed
-      # Default model must stay in sync with .env.amd and provider.ts.
+      # 默认模型必须与 .env.amd 和 provider.ts 保持同步。
       - LLM_MODEL=${LLM_MODEL:-google/gemma-4-26B-A4B-it}
       - DATABASE_URL=${DATABASE_URL:-}
       - CORS_ORIGINS=${CORS_ORIGINS:-*}
@@ -104,11 +101,10 @@ services:
       - DATABASE_URL=postgresql://smc:smc-liquidity-hunter@db:5432/smc_liquidity
       - BINANCE_API_KEY=${BINANCE_API_KEY:-}
       - FINNHUB_API_KEY=${FINNHUB_API_KEY:-}
-    # depends_on is unconditional — vLLM + DB will always start even if you
-    # set LLM_PROVIDER to a non-amd provider.  This is harmless; vLLM just
-    # idles on the GPU if nothing queries it.  If you need to avoid GPU
-    # allocation entirely (e.g. for a Fireworks-only test), comment out the
-    # vllm service and its entry in this depends_on block.
+    # depends_on 是无条件的 —— 即使你把 LLM_PROVIDER 设成非 amd 提供商，
+    # vLLM + DB 也总会启动。这无害；没有查询时 vLLM 只是在 GPU 上空闲。
+    # 如果完全不想占用 GPU（例如只测 Fireworks），把 vllm 服务及其在
+    # 这个 depends_on 块中的条目注释掉。
     depends_on:
       vllm:
         condition: service_healthy
@@ -138,7 +134,7 @@ services:
       retries: 5
       start_period: 10s
 
-  # ── Frontend (nginx SPA) ────────────────────────────────────────────────────
+  # ── 前端（nginx SPA） ────────────────────────────────────────────────────────
   frontend:
     build:
       context: ../../

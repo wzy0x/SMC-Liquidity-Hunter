@@ -11,7 +11,7 @@ import { fmtAssetPrice, formatTimestamp } from "@/lib/format";
 import { isChartable } from "@/lib/alpaca-url";
 import { TradingViewChart } from "./TradingViewChart";
 
-// ─── Types ───
+// ─── 类型 ───
 
 export interface SignalDetail {
   id: string;
@@ -61,7 +61,7 @@ interface Props {
   onClose: () => void;
 }
 
-// ─── Helpers ───
+// ─── 辅助函数 ───
 
 function getPrice(signal: SignalDetail, field: "entry_price" | "stop_loss" | "take_profit"): number {
   const v = signal[field];
@@ -83,10 +83,10 @@ function getGrade(confidence: number, confluence: number): { grade: string; colo
   if (confidence >= 70 && confluence >= 4) return { grade: "A", color: "text-[hsl(var(--bullish))]" };
   if (confidence >= 55 && confluence >= 3) return { grade: "B", color: "text-primary" };
   if (confidence >= 40 && confluence >= 2) return { grade: "C", color: "text-yellow-500" };
-  return { grade: "WAIT", color: "text-destructive" };
+  return { grade: "等待", color: "text-destructive" };
 }
 
-// ─── Component ───
+// ─── 组件 ───
 
 export function SignalDetailSheet({ signal, open, onClose }: Props) {
   const [showTvChart, setShowTvChart] = useState(false);
@@ -125,9 +125,9 @@ export function SignalDetailSheet({ signal, open, onClose }: Props) {
             ) : (
               <TrendingDown className="w-4 h-4 text-destructive" />
             )}
-            <span className={dirColor}>{direction.toUpperCase()} SIGNAL</span>
+            <span className={dirColor}>{direction === "long" ? "做多" : "做空"}信号</span>
             <Badge variant="outline" className={`text-xs ${gradeColor}`}>
-              GRADE {grade}
+              {grade === "等待" ? "等待形态" : `${grade} 级`}
             </Badge>
           </SheetTitle>
         </SheetHeader>
@@ -141,11 +141,11 @@ export function SignalDetailSheet({ signal, open, onClose }: Props) {
                 {isChartable(signal.symbol) && (
                   <button
                     onClick={() => setShowTvChart(true)}
-                    title="Open professional TradingView chart with indicators and drawing tools"
+                    title="打开 TradingView 专业图表（含指标与画图工具）"
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border border-border bg-muted text-[10px] text-muted-foreground hover:text-primary hover:border-primary/50 transition-colors font-bold uppercase tracking-wider"
                   >
                     <ExternalLink className="w-2.5 h-2.5" />
-                    Pro Chart
+                    专业图表
                   </button>
                 )}
               </div>
@@ -162,14 +162,14 @@ export function SignalDetailSheet({ signal, open, onClose }: Props) {
             {/* Price grid */}
             <div className="grid grid-cols-3 gap-3 mb-3">
               <div>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Entry Zone</p>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wider">入场区</p>
                 <p className="text-sm font-bold font-mono tabular-nums">
                   {fmtAssetPrice(entryLow, signal.asset_class)} – {fmtAssetPrice(entryHigh, signal.asset_class)}
                 </p>
               </div>
               <div>
                 <p className="text-[10px] text-muted-foreground uppercase tracking-wider">
-                  <Shield className="w-3 h-3 inline mr-0.5" />Stop Loss
+                  <Shield className="w-3 h-3 inline mr-0.5" />止损
                 </p>
                 <p className="text-sm font-bold font-mono tabular-nums text-destructive">
                   {fmtAssetPrice(stop, signal.asset_class)}
@@ -177,7 +177,7 @@ export function SignalDetailSheet({ signal, open, onClose }: Props) {
               </div>
               <div>
                 <p className="text-[10px] text-muted-foreground uppercase tracking-wider">
-                  <Flag className="w-3 h-3 inline mr-0.5" />Target
+                  <Flag className="w-3 h-3 inline mr-0.5" />目标
                 </p>
                 <p className="text-sm font-bold font-mono tabular-nums text-[hsl(var(--bullish))]">
                   {fmtAssetPrice(target, signal.asset_class)}
@@ -188,12 +188,12 @@ export function SignalDetailSheet({ signal, open, onClose }: Props) {
             {/* R:R + Confidence */}
             <div className="flex items-center gap-4 mb-2">
               <div>
-                <span className="text-[10px] text-muted-foreground uppercase">R:R</span>
+                <span className="text-[10px] text-muted-foreground uppercase">盈亏比</span>
                 <span className="ml-1.5 font-bold">{rr.toFixed(1)}:1</span>
               </div>
               <div className="flex-1">
                 <div className="flex items-center justify-between mb-0.5">
-                  <span className="text-[10px] text-muted-foreground uppercase">Confidence</span>
+                  <span className="text-[10px] text-muted-foreground uppercase">置信度</span>
                   <span className="text-[10px] font-bold">{signal.confidence_score}%</span>
                 </div>
                 <div className="h-1.5 bg-muted rounded-full overflow-hidden">
@@ -210,7 +210,7 @@ export function SignalDetailSheet({ signal, open, onClose }: Props) {
           {ctx.confluence_factors && Object.keys(ctx.confluence_factors).length > 0 && (
             <div className="space-y-1.5">
               <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold">
-                Confluence Factors
+                共振因子
               </p>
               {Object.entries(ctx.confluence_factors).map(([key, pass]) => (
                 <div key={key} className="flex items-center gap-2">
@@ -228,21 +228,21 @@ export function SignalDetailSheet({ signal, open, onClose }: Props) {
           {/* ── Context ── */}
           <div className="grid grid-cols-2 gap-3 p-3 rounded-sm border border-border bg-muted/30">
             <div>
-              <p className="text-[10px] text-muted-foreground uppercase">TF Cascade</p>
+              <p className="text-[10px] text-muted-foreground uppercase">周期级联</p>
               <p className="text-xs font-mono">
                 {ctx.timeframe_cascade?.macro ?? "?"} → {ctx.timeframe_cascade?.intermediate ?? "?"} → {ctx.timeframe_cascade?.execution ?? "?"}
               </p>
             </div>
             <div>
-              <p className="text-[10px] text-muted-foreground uppercase">Market Regime</p>
+              <p className="text-[10px] text-muted-foreground uppercase">市场状态</p>
               <p className="text-xs">{ctx.market_regime ?? "—"}</p>
             </div>
             <div>
-              <p className="text-[10px] text-muted-foreground uppercase">Session</p>
+              <p className="text-[10px] text-muted-foreground uppercase">时段</p>
               <p className="text-xs">{ctx.session_context ?? "—"}</p>
             </div>
             <div>
-              <p className="text-[10px] text-muted-foreground uppercase">HTF Bias</p>
+              <p className="text-[10px] text-muted-foreground uppercase">高周期偏好</p>
               <Badge
                 variant="outline"
                 className={`text-[10px] ${
@@ -261,7 +261,7 @@ export function SignalDetailSheet({ signal, open, onClose }: Props) {
           {/* ── Rationale ── */}
           {signal.rationale && (
             <div className="space-y-1">
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold">Rationale</p>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold">推理依据</p>
               {signal.rationale.structure_confluence && (
                 <p className="text-[10px] text-muted-foreground">
                   <Target className="w-3 h-3 inline mr-1" />
@@ -285,16 +285,16 @@ export function SignalDetailSheet({ signal, open, onClose }: Props) {
                 : "border-destructive/30 bg-destructive/5"
             }`}>
               <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold mb-2">
-                Outcome
+                结果
               </p>
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <p className="text-[10px] text-muted-foreground uppercase">Result</p>
+                  <p className="text-[10px] text-muted-foreground uppercase">结果</p>
                   <Badge
                     variant={signal.outcome.win ? "default" : "destructive"}
                     className={signal.outcome.win ? "bg-[hsl(var(--bullish))] text-xs" : "text-xs"}
                   >
-                    {signal.outcome.win ? "WIN" : "LOSS"}
+                    {signal.outcome.win ? "盈利" : "亏损"}
                   </Badge>
                 </div>
                 <div>
@@ -306,19 +306,19 @@ export function SignalDetailSheet({ signal, open, onClose }: Props) {
                   </p>
                 </div>
                 <div>
-                  <p className="text-[10px] text-muted-foreground uppercase">Exit Reason</p>
+                  <p className="text-[10px] text-muted-foreground uppercase">离场原因</p>
                   <p className="text-xs font-mono">{signal.outcome.exit_reason}</p>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3 mt-2">
                 <div>
-                  <p className="text-[10px] text-muted-foreground uppercase">Entry Price</p>
+                  <p className="text-[10px] text-muted-foreground uppercase">入场价</p>
                   <p className="text-xs font-mono">
                     {fmtAssetPrice(signal.outcome.actual_entry_price ?? entry, signal.asset_class)}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[10px] text-muted-foreground uppercase">Exit Price</p>
+                  <p className="text-[10px] text-muted-foreground uppercase">离场价</p>
                   <p className="text-xs font-mono">
                     {fmtAssetPrice(signal.outcome.actual_exit_price ?? target, signal.asset_class)}
                   </p>
@@ -326,7 +326,7 @@ export function SignalDetailSheet({ signal, open, onClose }: Props) {
               </div>
               <div className="grid grid-cols-2 gap-3 mt-2">
                 <div>
-                  <p className="text-[10px] text-muted-foreground uppercase">Bars Held</p>
+                  <p className="text-[10px] text-muted-foreground uppercase">持仓柱数</p>
                   <p className="text-xs font-mono">{signal.outcome.bars_to_exit}</p>
                 </div>
                 <div>
@@ -353,7 +353,7 @@ export function SignalDetailSheet({ signal, open, onClose }: Props) {
             {signal.closed_at && (
               <span className="flex items-center gap-1">
                 <Clock className="w-3 h-3" />
-                Closed {formatTimestamp(signal.closed_at)}
+                平仓于 {formatTimestamp(signal.closed_at)}
               </span>
             )}
           </div>

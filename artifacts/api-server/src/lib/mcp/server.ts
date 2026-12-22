@@ -1,9 +1,9 @@
 /**
- * SMC Pulse Predict — MCP Server Factory
+ * SMC Pulse Predict —— MCP 服务工厂
  *
- * Creates a FastMCP server that wraps the SMC engine, candle store, and
- * real-time pipeline as MCP tools, resources, and prompts. Runs in-process
- * with the Express API server on the same port via HTTP streaming transport.
+ * 创建一个 FastMCP 服务，把 SMC 引擎、K 线存储和实时管线封装为
+ * MCP 工具、资源和提示词。通过 HTTP 流式传输与 Express API 服务
+ * 在同一进程、同一端口运行。
  */
 
 import { FastMCP } from "fastmcp";
@@ -28,7 +28,7 @@ export function createSmcMcpServer(): FastMCP {
     version: "1.0.0",
   });
 
-  // ── Tools (11) ────────────────────────────────────────────────────────────
+  // ── 工具（11 个） ────────────────────────────────────────────────────────
   registerStructureTool(server);
   registerLiquidityTool(server);
   registerOrderBlocksTool(server);
@@ -41,11 +41,11 @@ export function createSmcMcpServer(): FastMCP {
   registerLiveCandlesTool(server);
   registerScanAllTool(server);
 
-  // ── Resources (2) ─────────────────────────────────────────────────────────
+  // ── 资源（2 个） ─────────────────────────────────────────────────────────
   registerCandleResource(server);
   registerStatusResource(server);
 
-  // ── Prompts (1) ───────────────────────────────────────────────────────────
+  // ── 提示词（1 个） ───────────────────────────────────────────────────────
   registerSmcAnalysisPrompt(server);
 
   return server;

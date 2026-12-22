@@ -20,7 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fmtAssetPrice, formatTimestamp } from "@/lib/format";
 
-// ─── Types ───
+// ─── 类型 ───
 
 interface TradeRecord {
   id: string;
@@ -75,7 +75,7 @@ interface Props {
   onSelectSignal?: (signal: TradeRecord) => void;
 }
 
-// ─── Metric Card ───
+// ─── 指标卡片 ───
 
 function MetricCard({
   title,
@@ -111,7 +111,7 @@ function MetricCard({
   );
 }
 
-// ─── Setup Ranking Chart ───
+// ─── 形态排行图表 ───
 
 function SetupRankingBars({ data }: { data: SetupRanking[] }) {
   const maxSharpe = Math.max(...data.map((d) => parseFloat(d.sharpe_ratio)), 0.1);
@@ -143,7 +143,7 @@ function SetupRankingBars({ data }: { data: SetupRanking[] }) {
   );
 }
 
-// ─── Main Component ───
+// ─── 主组件 ───
 
 export function TradeLedgerDashboard({ onSelectSignal }: Props) {
   const [signals, setSignals] = useState<TradeRecord[]>([]);
@@ -166,7 +166,7 @@ export function TradeLedgerDashboard({ onSelectSignal }: Props) {
       setSignals(data.signals || []);
       setMetrics(data.metrics || null);
     } catch (err) {
-      console.error("Failed to fetch ledger:", err);
+      console.error("获取台账失败：", err);
     } finally {
       setLoading(false);
     }
@@ -183,7 +183,7 @@ export function TradeLedgerDashboard({ onSelectSignal }: Props) {
       }
       setRankings(results);
     } catch (err) {
-      console.error("Failed to fetch rankings:", err);
+      console.error("获取形态排行失败：", err);
     }
   }, []);
 
@@ -198,27 +198,27 @@ export function TradeLedgerDashboard({ onSelectSignal }: Props) {
       <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
         <Select value={assetFilter} onValueChange={setAssetFilter}>
           <SelectTrigger className="w-full sm:w-[180px]">
-            <SelectValue placeholder="Filter by Asset" />
+            <SelectValue placeholder="按资产筛选" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="ALL">All Assets</SelectItem>
-            <SelectItem value="STOCK">Stocks</SelectItem>
-            <SelectItem value="FOREX">Forex</SelectItem>
-            <SelectItem value="CRYPTO">Crypto</SelectItem>
+            <SelectItem value="ALL">全部资产</SelectItem>
+            <SelectItem value="STOCK">股票</SelectItem>
+            <SelectItem value="FOREX">外汇</SelectItem>
+            <SelectItem value="CRYPTO">加密货币</SelectItem>
           </SelectContent>
         </Select>
 
         <Select value={setupFilter} onValueChange={setSetupFilter}>
           <SelectTrigger className="w-full sm:w-[180px]">
-            <SelectValue placeholder="Filter by Setup" />
+            <SelectValue placeholder="按形态筛选" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="ALL">All Setups</SelectItem>
+            <SelectItem value="ALL">全部形态</SelectItem>
             <SelectItem value="FVG">FVG</SelectItem>
-            <SelectItem value="OB">Order Blocks</SelectItem>
+            <SelectItem value="OB">订单块</SelectItem>
             <SelectItem value="CHoCH">CHoCH</SelectItem>
             <SelectItem value="BOS">BOS</SelectItem>
-            <SelectItem value="LIQUIDITY_SWEEP">Liquidity Sweep</SelectItem>
+            <SelectItem value="LIQUIDITY_SWEEP">流动性扫荡</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -227,13 +227,13 @@ export function TradeLedgerDashboard({ onSelectSignal }: Props) {
       {metrics ? (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
           <MetricCard
-            title="Win Rate"
+            title="胜率"
             value={`${(metrics.win_rate * 100).toFixed(1)}`}
             suffix="%"
             color={metrics.win_rate > 0.55 ? "green" : "red"}
           />
           <MetricCard
-            title="Sharpe"
+            title="夏普比率"
             value={metrics.sharpe_ratio.toFixed(2)}
             color={
               metrics.sharpe_ratio > 1.0
@@ -244,12 +244,12 @@ export function TradeLedgerDashboard({ onSelectSignal }: Props) {
             }
           />
           <MetricCard
-            title="Profit Factor"
+            title="盈亏比"
             value={metrics.profit_factor.toFixed(2)}
             color={metrics.profit_factor > 1.5 ? "green" : "yellow"}
           />
           <MetricCard
-            title="Trades"
+            title="交易数"
             value={signals.length.toString()}
           />
         </div>
@@ -269,7 +269,7 @@ export function TradeLedgerDashboard({ onSelectSignal }: Props) {
       {/* Signal Ledger Table */}
       <Card>
         <CardHeader className="px-3 sm:px-6">
-          <CardTitle className="text-sm sm:text-base">Signal Ledger</CardTitle>
+          <CardTitle className="text-sm sm:text-base">信号台账</CardTitle>
         </CardHeader>
         <CardContent className="px-0 sm:px-6">
           {loading ? (
@@ -283,13 +283,13 @@ export function TradeLedgerDashboard({ onSelectSignal }: Props) {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="text-[10px] sm:text-xs">Symbol</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs">Setup</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs hidden sm:table-cell">Conf</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs">Entry</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs">品种</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs">形态</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs hidden sm:table-cell">置信度</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs">入场</TableHead>
                     <TableHead className="text-[10px] sm:text-xs hidden md:table-cell">R:R</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs">Outcome</TableHead>
-                    <TableHead className="text-[10px] sm:text-xs hidden sm:table-cell">Time</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs">结果</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs hidden sm:table-cell">时间</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -299,7 +299,7 @@ export function TradeLedgerDashboard({ onSelectSignal }: Props) {
                         colSpan={7}
                         className="text-center text-muted-foreground py-8 text-xs sm:text-sm"
                       >
-                        No signals yet. Run a backtest or generate signals to see data here.
+                        暂无信号。运行回测或生成信号后即可在这里看到数据。
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -350,13 +350,13 @@ export function TradeLedgerDashboard({ onSelectSignal }: Props) {
                         {/* Outcome */}
                         <TableCell>
                           {!signal.outcome ? (
-                            <Badge variant="outline" className="text-[10px]">PENDING</Badge>
+                            <Badge variant="outline" className="text-[10px]">待定</Badge>
                           ) : (
                             <Badge
                               variant={signal.outcome.win ? "default" : "destructive"}
                               className={`text-[10px] ${signal.outcome.win ? "bg-[hsl(var(--bullish))]" : ""}`}
                             >
-                              {signal.outcome.win ? "WIN" : "LOSS"}
+                              {signal.outcome.win ? "盈利" : "亏损"}
                             </Badge>
                           )}
                         </TableCell>
@@ -380,14 +380,14 @@ export function TradeLedgerDashboard({ onSelectSignal }: Props) {
       {/* Setup Performance Ranking by Asset */}
       <Card>
         <CardHeader className="px-3 sm:px-6">
-          <CardTitle className="text-sm sm:text-base">Setup Performance by Asset</CardTitle>
+          <CardTitle className="text-sm sm:text-base">分资产形态表现</CardTitle>
         </CardHeader>
         <CardContent className="px-3 sm:px-6">
           <Tabs defaultValue="CRYPTO">
             <TabsList className="w-full sm:w-auto">
-              <TabsTrigger value="STOCK" className="text-[10px] sm:text-xs flex-1 sm:flex-none">Stocks</TabsTrigger>
-              <TabsTrigger value="FOREX" className="text-[10px] sm:text-xs flex-1 sm:flex-none">Forex</TabsTrigger>
-              <TabsTrigger value="CRYPTO" className="text-[10px] sm:text-xs flex-1 sm:flex-none">Crypto</TabsTrigger>
+              <TabsTrigger value="STOCK" className="text-[10px] sm:text-xs flex-1 sm:flex-none">股票</TabsTrigger>
+              <TabsTrigger value="FOREX" className="text-[10px] sm:text-xs flex-1 sm:flex-none">外汇</TabsTrigger>
+              <TabsTrigger value="CRYPTO" className="text-[10px] sm:text-xs flex-1 sm:flex-none">加密货币</TabsTrigger>
             </TabsList>
             {(["STOCK", "FOREX", "CRYPTO"] as const).map((asset) => (
               <TabsContent key={asset} value={asset} className="pt-4">
@@ -395,7 +395,7 @@ export function TradeLedgerDashboard({ onSelectSignal }: Props) {
                   <SetupRankingBars data={rankings[asset]} />
                 ) : (
                   <p className="text-xs sm:text-sm text-muted-foreground text-center py-8">
-                    No performance data yet for {asset.toLowerCase()} setups.
+                    暂无 {asset === "STOCK" ? "股票" : asset === "FOREX" ? "外汇" : "加密货币"} 形态的绩效数据。
                   </p>
                 )}
               </TabsContent>

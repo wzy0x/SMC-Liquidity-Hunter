@@ -18,8 +18,8 @@ function hasFVGInWindow(fvgs: FairValueGap[], obIndex: number, lookForward: numb
 }
 
 /**
- * Score OB confidence from 0–1 based on ICT quality factors.
- * Alignment with HTF bias is applied later in report.ts where bias is available.
+ * 基于 ICT 质量因子给出 0–1 的 OB 置信度评分。
+ * 与高周期偏好的一致性在 report.ts 中稍后应用（那里才有偏好信息）。
  */
 function scoreOBConfidence(
   ob: {
@@ -34,31 +34,31 @@ function scoreOBConfidence(
   let score = 0.45; // ICT baseline
   const factors: string[] = [];
 
-  // FVG confluence is a strong quality signal
+  // FVG 共振是强质量信号
   if (ob.hasFvg) {
     score += 0.18;
     factors.push("✓ FVG confluence");
   }
 
-  // Unmitigated blocks are fresh and high-value
+  // 未消耗的块更新鲜、价值更高
   if (!ob.isMitigated) {
     score += 0.15;
     factors.push("✓ Unmitigated");
   }
 
-  // Breakers have been invalidated — reduce confidence
+  // 破坏块已失效 —— 降低置信度
   if (ob.isBreaker) {
     score -= 0.20;
     factors.push("✗ Breaker (invalidated)");
   }
 
-  // Displacement strength above average
+  // 位移强度高于平均
   if (ob.strength > 1.5) {
     score += 0.10;
     factors.push("✓ Strong displacement");
   }
 
-  // Recency: OBs in the recent 40% of the dataset are fresher
+  // 近期度：位于数据集最近 40% 的 OB 更新鲜
   const recency = ob.index / totalCandles;
   if (recency > 0.6) {
     score += 0.10;
@@ -82,7 +82,7 @@ export function analyzeOrderBlocks(candles: Candle[], fvgs: FairValueGap[]): Ord
     const isBearishCandle = curr.close < curr.open;
     const isBullishCandle = curr.close > curr.open;
 
-    // ── Bullish OB: last bearish candle before a bullish impulse ──────────────
+    // ── 看涨 OB：看涨脉冲之前的最后一根看跌 K 线 ─────────────────────────────
     if (isBearishCandle) {
       let impulseIdx = -1;
       for (let k = i + 1; k <= Math.min(i + lf, n - 2); k++) {
@@ -93,7 +93,7 @@ export function analyzeOrderBlocks(candles: Candle[], fvgs: FairValueGap[]): Ord
       }
       if (impulseIdx === -1) continue;
 
-      // Find the last bearish candle in the consolidation before the impulse
+      // 在脉冲之前的整理区里找最后一根看跌 K 线
       let lastBearishIdx = i;
       for (let scan = impulseIdx - 1; scan >= Math.max(0, impulseIdx - lf - 1); scan--) {
         if (candles[scan].close < candles[scan].open) { lastBearishIdx = scan; break; }
@@ -102,9 +102,9 @@ export function analyzeOrderBlocks(candles: Candle[], fvgs: FairValueGap[]): Ord
       const ob = candles[lastBearishIdx];
 
       /**
-       * ICT bullish OB zone: open (top of body) → low (distal wick)
-       * proximal = candle.open  (nearest level price reacts to on re-entry)
-       * distal   = candle.low   (invalidation if closed below)
+       * ICT 看涨 OB 区域：open（实体顶部）→ low（远端影线）
+       * proximal = candle.open  （价格回踩时最先反应的水平）
+       * distal   = candle.low   （收盘跌破则失效）
        */
       const proximal = ob.open;
       const distal   = ob.low;
@@ -144,7 +144,7 @@ export function analyzeOrderBlocks(candles: Candle[], fvgs: FairValueGap[]): Ord
       });
     }
 
-    // ── Bearish OB: last bullish candle before a bearish impulse ─────────────
+    // ── 看跌 OB：看跌脉冲之前的最后一根看涨 K 线 ─────────────────────────────
     if (isBullishCandle) {
       let impulseIdx = -1;
       for (let k = i + 1; k <= Math.min(i + lf, n - 2); k++) {
@@ -163,11 +163,10 @@ export function analyzeOrderBlocks(candles: Candle[], fvgs: FairValueGap[]): Ord
       const ob = candles[lastBullishIdx];
 
       /**
-       * ICT bearish OB zone: open (bottom of body) → high (distal wick)
-       * proximal = candle.open  (nearest level price reacts to on re-entry — the
-       *                         lower end of the bullish candle body, first touch
-       *                         when price pulls back up into the OB)
-       * distal   = candle.high  (invalidation if closed above)
+       * ICT 看跌 OB 区域：open（实体底部）→ high（远端影线）
+       * proximal = candle.open  （价格回踩时最先反应的水平 ——
+       *                         阳线实体下端，价格向上回抽进 OB 时第一触及位）
+       * distal   = candle.high  （收盘涨破则失效）
        */
       const proximal = ob.open;
       const distal   = ob.high;

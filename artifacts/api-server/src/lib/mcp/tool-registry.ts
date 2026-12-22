@@ -1,8 +1,8 @@
 /**
- * Tool Registry — maps tool names directly to their execute functions.
+ * 工具注册表 —— 把工具名直接映射到执行函数。
  *
- * This bypasses FastMCP internals for the MCP-aware agent endpoint.
- * The same functions are also registered with FastMCP for external MCP clients.
+ * 这是为支持 MCP 的智能体端点准备的，绕过 FastMCP 内部实现。
+ * 同一批函数也会注册到 FastMCP，供外部 MCP 客户端使用。
  */
 
 import { z } from "zod";
@@ -29,7 +29,7 @@ type ToolFn = (args: Record<string, unknown>) => Promise<string>;
 
 export const toolRegistry = new Map<string, ToolFn>();
 
-// ── analyze_structure ────────────────────────────────────────────────────────
+// ── analyze_structure —— 结构分析 ────────────────────────────────────────────
 
 toolRegistry.set("analyze_structure", async (args) => {
   const symbol = (args.symbol as string).toUpperCase();
@@ -45,7 +45,7 @@ toolRegistry.set("analyze_structure", async (args) => {
   });
 });
 
-// ── analyze_liquidity ────────────────────────────────────────────────────────
+// ── analyze_liquidity —— 流动性分析 ──────────────────────────────────────────
 
 toolRegistry.set("analyze_liquidity", async (args) => {
   const symbol = (args.symbol as string).toUpperCase();
@@ -62,7 +62,7 @@ toolRegistry.set("analyze_liquidity", async (args) => {
   });
 });
 
-// ── analyze_order_blocks ─────────────────────────────────────────────────────
+// ── analyze_order_blocks —— 订单块分析 ──────────────────────────────────────
 
 toolRegistry.set("analyze_order_blocks", async (args) => {
   const symbol = (args.symbol as string).toUpperCase();
@@ -83,7 +83,7 @@ toolRegistry.set("analyze_order_blocks", async (args) => {
   });
 });
 
-// ── analyze_fvg ──────────────────────────────────────────────────────────────
+// ── analyze_fvg —— 公允价值缺口分析 ─────────────────────────────────────────
 
 toolRegistry.set("analyze_fvg", async (args) => {
   const symbol = (args.symbol as string).toUpperCase();
@@ -100,7 +100,7 @@ toolRegistry.set("analyze_fvg", async (args) => {
   });
 });
 
-// ── analyze_pd_array ─────────────────────────────────────────────────────────
+// ── analyze_pd_array —— PD 阵列分析 ─────────────────────────────────────────
 
 toolRegistry.set("analyze_pd_array", async (args) => {
   const symbol = (args.symbol as string).toUpperCase();
@@ -114,7 +114,7 @@ toolRegistry.set("analyze_pd_array", async (args) => {
   });
 });
 
-// ── get_daily_bias ───────────────────────────────────────────────────────────
+// ── get_daily_bias —— 日线偏好 ──────────────────────────────────────────────
 
 toolRegistry.set("get_daily_bias", async (args) => {
   const symbol = (args.symbol as string).toUpperCase();
@@ -127,7 +127,7 @@ toolRegistry.set("get_daily_bias", async (args) => {
   });
 });
 
-// ── detect_smt ───────────────────────────────────────────────────────────────
+// ── detect_smt —— SMT 背离检测 ──────────────────────────────────────────────
 
 toolRegistry.set("detect_smt", async (args) => {
   const pSym = (args.primarySymbol as string).toUpperCase();
@@ -144,7 +144,7 @@ toolRegistry.set("detect_smt", async (args) => {
   });
 });
 
-// ── get_draw_targets ─────────────────────────────────────────────────────────
+// ── get_draw_targets —— 流动性目标 ──────────────────────────────────────────
 
 toolRegistry.set("get_draw_targets", async (args) => {
   const symbol = (args.symbol as string).toUpperCase();
@@ -161,7 +161,7 @@ toolRegistry.set("get_draw_targets", async (args) => {
   });
 });
 
-// ── build_full_report ────────────────────────────────────────────────────────
+// ── build_full_report —— 完整报告 ───────────────────────────────────────────
 
 toolRegistry.set("build_full_report", async (args) => {
   const symbol = (args.symbol as string).toUpperCase();
@@ -186,7 +186,7 @@ toolRegistry.set("build_full_report", async (args) => {
   });
 });
 
-// ── get_live_candles ─────────────────────────────────────────────────────────
+// ── get_live_candles —— 实时 K 线 ───────────────────────────────────────────
 
 toolRegistry.set("get_live_candles", async (args) => {
   const symbol = (args.symbol as string).toUpperCase();
@@ -199,7 +199,7 @@ toolRegistry.set("get_live_candles", async (args) => {
   });
 });
 
-// ── scan_all_timeframes ──────────────────────────────────────────────────────
+// ── scan_all_timeframes —— 扫描全部周期 ─────────────────────────────────────
 
 toolRegistry.set("scan_all_timeframes", async (args) => {
   const symbol = (args.symbol as string).toUpperCase();

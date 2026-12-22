@@ -7,12 +7,11 @@ import { logger } from "./lib/logger";
 
 const app: Express = express();
 
-// gzip/brotli-compress all responses. Placed high in the stack (before the
-// router) so every JSON payload — analysis, ledger, performance matrix — is
-// compressed on the wire. Threshold keeps tiny responses (healthz, acks) from
-// paying the compression overhead. The filter skips Server-Sent Events
-// (text/event-stream) — compressing those buffers the response and breaks
-// real-time token deltas on the /agents and /stream SSE endpoints.
+// 对所有响应做 gzip/brotli 压缩。放在中间件栈靠前的位置（路由之前），
+// 让每个 JSON 负载 —— 分析、台账、绩效矩阵 —— 在传输时都被压缩。
+// 阈值设置让很小的响应（healthz、确认类）不必承担压缩开销。
+// 过滤器会跳过 Server-Sent Events（text/event-stream）——
+// 压缩它们会缓冲响应，破坏 /agents 和 /stream 的 SSE 实时 token 增量。
 app.use(
   compression({
     threshold: 1024,
@@ -43,8 +42,8 @@ app.use(
     },
   }),
 );
-// CORS — controlled by CORS_ORIGINS env var (comma-separated allowlist,
-// "*" for any origin).  Defaults to wide-open for development; restrict
+// CORS —— 由 CORS_ORIGINS 环境变量控制（逗号分隔的白名单，
+// "*" 表示任意来源）。开发环境默认放开；生产环境请收紧。
 // in production.
 const corsOrigins = (process.env.CORS_ORIGINS || "*")
   .split(",")

@@ -1,16 +1,16 @@
 /**
- * Unified LLM Provider Abstraction
+ * 统一的大模型提供商抽象
  *
- * Supports:
- *   - Fireworks AI (default — existing behavior, zero config change)
- *   - AMD Developer Cloud / vLLM (opt-in via LLM_PROVIDER=amd or LLM_BASE_URL)
- *   - Any OpenAI-compatible endpoint (BYOK — set LLM_BASE_URL + LLM_API_KEY + LLM_MODEL)
+ * 支持：
+ *   - Fireworks AI（默认 —— 保持原有行为，无需改动配置）
+ *   - AMD Developer Cloud / vLLM（通过 LLM_PROVIDER=amd 或 LLM_BASE_URL 启用）
+ *   - 任意 OpenAI 兼容端点（BYOK —— 设置 LLM_BASE_URL + LLM_API_KEY + LLM_MODEL）
  *
- * Environment variables:
- *   LLM_PROVIDER    = "fireworks" (default) | "amd" | "openai" | "custom"
- *   LLM_BASE_URL    = override the base URL (e.g. http://your-mi300x:8000/v1)
- *   LLM_API_KEY     = override the API key
- *   LLM_MODEL       = override the model name
+ * 环境变量：
+ *   LLM_PROVIDER    = "fireworks"（默认）| "amd" | "openai" | "custom"
+ *   LLM_BASE_URL    = 覆盖基础 URL（如 http://your-mi300x:8000/v1）
+ *   LLM_API_KEY     = 覆盖 API 密钥
+ *   LLM_MODEL       = 覆盖模型名称
  */
 
 export interface LlmConfig {
@@ -33,20 +33,19 @@ export interface LlmStreamEvent {
   error?: string;
 }
 
-// ── Default providers ────────────────────────────────────────────────────────
+// ── 默认提供商 ────────────────────────────────────────────────────────────────
 
 const FIREWORKS_BASE = "https://api.fireworks.ai/inference/v1";
 const FIREWORKS_MODEL = "accounts/fireworks/models/deepseek-v4-pro";
 
-// AMD Developer Cloud — vLLM on MI300X default
+// AMD Developer Cloud —— MI300X 上的 vLLM 默认模型
 const AMD_DEFAULT_BASE = "http://localhost:8000/v1";
-// IMPORTANT: keep this in sync with the LLM_MODEL default in .env.amd.
-// This constant is the bare-metal fallback (non-Docker path); the Docker
-// path uses the compose file's ${LLM_MODEL:-...} + .env.amd.  Both must
-// agree so behavior is consistent across deployment modes.
+// 重要：保持与 .env.amd 中 LLM_MODEL 默认值同步。
+// 该常量是非 Docker 路径（裸机）的兜底；Docker 路径使用 compose 文件中的
+// ${LLM_MODEL:-...} + .env.amd。两者必须一致，以保证不同部署模式行为相同。
 const AMD_DEFAULT_MODEL = "google/gemma-4-26B-A4B-it";
 
-// ── Resolve config from env ──────────────────────────────────────────────────
+// ── 从环境变量解析配置 ────────────────────────────────────────────────────────
 
 export function resolveLlmConfig(): LlmConfig {
   const provider = (process.env.LLM_PROVIDER || "fireworks") as LlmConfig["provider"];
@@ -84,7 +83,7 @@ export function resolveLlmConfig(): LlmConfig {
   }
 }
 
-// ── Streaming chat completion ────────────────────────────────────────────────
+// ── 流式对话补全 ──────────────────────────────────────────────────────────────
 
 export async function* streamChatCompletion(
   messages: ChatMessage[],
@@ -167,7 +166,7 @@ export async function* streamChatCompletion(
             return;
           }
         } catch {
-          // skip malformed chunks
+          // 跳过格式错误的分块
         }
       }
     }
@@ -178,7 +177,7 @@ export async function* streamChatCompletion(
   yield { type: "done" };
 }
 
-// ── Non-streaming chat completion ────────────────────────────────────────────
+// ── 非流式对话补全 ────────────────────────────────────────────────────────────
 
 export async function chatCompletion(
   messages: ChatMessage[],

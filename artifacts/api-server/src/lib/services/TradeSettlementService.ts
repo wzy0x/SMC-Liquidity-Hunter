@@ -22,7 +22,7 @@ export class TradeSettlementService {
 
   start(): void {
     logger.info({ intervalMs: SETTLE_INTERVAL_MS }, "TradeSettlementService started");
-    // Run immediately on start, then on interval
+    // 启动时立即运行一次，然后按间隔运行
     this.settlePending();
     this.timer = setInterval(() => this.settlePending(), SETTLE_INTERVAL_MS);
   }
@@ -40,7 +40,7 @@ export class TradeSettlementService {
       const pending = (await this.ledger.getPendingSignals(100)) as unknown as PendingTrade[];
       if (pending.length === 0) return;
 
-      // Group by symbol for batched price fetches
+      // 按品种分组以便批量拉取价格
       const bySymbol = new Map<string, PendingTrade[]>();
       for (const trade of pending) {
         const existing = bySymbol.get(trade.symbol);
@@ -56,14 +56,14 @@ export class TradeSettlementService {
         const isCrypto = sampleTrade.asset_class === "CRYPTO";
 
         try {
-          // Fetch latest 1m candles for current price
+          // 拉取最新 1m K 线获取当前价格
           const candles = isCrypto
             ? await fetchBinanceCandles(symbol, "1m")
             : await fetchYahooCandles(symbol, "1m");
 
           if (!candles || candles.length === 0) continue;
 
-          // Use the most recent candle for current price range
+          // 用最近一根 K 线确定当前价格区间
           const latestCandle = candles[candles.length - 1];
           const high = latestCandle.high;
           const low = latestCandle.low;
@@ -85,9 +85,9 @@ export class TradeSettlementService {
               closed_at: string;
             } | null = null;
 
-            // Check if TP was hit (price crossed above for longs, below for shorts)
+            // 检查是否触及止盈（做多时价格上穿，做空时下穿）
             if (tp > entry) {
-              // Long trade: TP above entry
+              // 做多：止盈在入场价上方
               if (high >= tp) {
                 const pnl = tp - entry;
                 outcome = {
@@ -114,7 +114,7 @@ export class TradeSettlementService {
                 };
               }
             } else {
-              // Short trade: TP below entry
+              // 做空：止盈在入场价下方
               if (low <= tp) {
                 const pnl = entry - tp;
                 outcome = {

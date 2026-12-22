@@ -16,16 +16,16 @@ export interface BuildReportOptions {
   timeframe?: string;
 }
 
-// ── Session state inference ────────────────────────────────────────────────────
+// ── 时段状态推断 ────────────────────────────────────────────────────────────────
 
 function getSessionHour(candles: Candle[]): number {
   return new Date(candles[candles.length - 1].time * 1000).getUTCHours();
 }
 
 /**
- * Derive a human-readable ICT session state from session time + structure context.
- * Possible states: Asian Range Formation, London Liquidity Sweep, London Expansion,
- * NY Open, NY Continuation, NY Retracement, PM Distribution, Late Session.
+ * 根据时段与结构上下文推导人类可读的 ICT 时段状态。
+ * 可能状态：Asian Range Formation、London Liquidity Sweep、London Expansion、
+ * NY Open、NY Continuation、NY Retracement、PM Distribution、Late Session。
  */
 function deriveSessionState(
   candles: Candle[],
@@ -42,7 +42,7 @@ function deriveSessionState(
   }
 
   if (hour >= 6 && hour < 8) {
-    // London-Asia overlap — prime sweep territory
+    // 伦敦-亚洲重叠时段 —— 扫荡的高发区
     if (bias === "bullish" && pdBias === "discount") return "London Liquidity Sweep (Bullish Setup)";
     if (bias === "bearish" && pdBias === "premium")  return "London Liquidity Sweep (Bearish Setup)";
     return "London Open — Awaiting Sweep";
@@ -75,7 +75,7 @@ function deriveSessionState(
   return "Late / Off-Hours Session";
 }
 
-// ── Market narrative builder ───────────────────────────────────────────────────
+// ── 市场叙事构建器 ──────────────────────────────────────────────────────────────
 
 function fmtPriceSimple(p: number): string {
   if (p >= 10000) return p.toLocaleString("en-US", { maximumFractionDigits: 0 });
@@ -84,8 +84,8 @@ function fmtPriceSimple(p: number): string {
 }
 
 /**
- * Build an institutional-quality market narrative for AI agents and UI.
- * Reads left-to-right: HTF context → session → structure event → entry context → objective.
+ * 为 AI 智能体和界面构建机构级市场叙事。
+ * 按从左到右的阅读顺序：高周期背景 → 时段 → 结构事件 → 入场背景 → 目标。
  */
 function buildMarketNarrative(
   report: Omit<SmcReport, "narrative" | "sessionState">,
@@ -94,12 +94,12 @@ function buildMarketNarrative(
   const bias  = report.structure.bias;
   const phase = report.structure.phase;
 
-  // 1. Daily bias context
+  // 1. 日线偏好背景
   if (report.dailyBias.bias !== "neutral") {
     parts.push(`Daily ${report.dailyBias.bias}.`);
   }
 
-  // 2. Session state (we have it derived below but can infer here inline)
+  // 2. 时段状态（下面已推导，这里也可以内联推断）
   const lastTs = report.candles[report.candles.length - 1]?.time ?? 0;
   const hour = new Date(lastTs * 1000).getUTCHours();
   if (hour >= 6 && hour < 8) {
@@ -111,14 +111,14 @@ function buildMarketNarrative(
     }
   }
 
-  // 3. Most recent structure event
+  // 3. 最近一次结构事件
   const lastBreak = report.structure.breaks[report.structure.breaks.length - 1];
   if (lastBreak) {
     const label = lastBreak.type === "BOS" ? "BOS" : "CHoCH";
     parts.push(`${label} ${lastBreak.direction} confirmed.`);
   }
 
-  // 4. Price location context
+  // 4. 价格位置背景
   if (report.pdArray.currentBias !== "equilibrium") {
     const obContext = report.orderBlocks
       .filter(ob => ob.valid && !ob.isMitigated && ob.type === (bias === "bullish" ? "bullish" : "bearish"))
@@ -134,13 +134,13 @@ function buildMarketNarrative(
     }
   }
 
-  // 5. SMT context
+  // 5. SMT 背景
   if (report.smt.detected) {
     const smtDir = report.smt.type === "bullish_smt" ? "bullish" : "bearish";
     parts.push(`SMT divergence (${smtDir}) supports direction.`);
   }
 
-  // 6. Nearest objective
+  // 6. 最近的目标
   const topDraw = report.draw[0];
   if (topDraw) {
     parts.push(`Nearest objective: ${topDraw.type} at ${fmtPriceSimple(topDraw.price)}.`);
@@ -149,11 +149,11 @@ function buildMarketNarrative(
   return parts.filter(Boolean).join(" ");
 }
 
-// ── Confluence-based draw target scoring ─────────────────────────────────────
+// ── 基于共振的目标位评分 ────────────────────────────────────────────────────────
 
 /**
- * Determine whether a nearby order block or FVG is confluent with a given price level.
- * Used to boost draw target scores beyond simple liquidity proximity.
+ * 判断附近是否存在与给定价位共振的订单块或 FVG。
+ * 用于在单纯流动性距离之外提升目标位评分。
  */
 function confluenceBoost(
   price: number,
@@ -197,7 +197,7 @@ function confluenceBoost(
   return { multiplier, evidence };
 }
 
-// ── Main report builder ───────────────────────────────────────────────────────
+// ── 主报告构建器 ────────────────────────────────────────────────────────────────
 
 export function buildReport(
   candles: Candle[],
@@ -206,7 +206,7 @@ export function buildReport(
   timeframe: string,
   options: BuildReportOptions = {},
 ): SmcReport {
-  // Guard against empty candle arrays — downstream code assumes at least one candle
+  // 防止空 K 线数组 —— 下游代码假定至少有一根 K 线
   if (!candles || candles.length === 0) {
     return {
       symbol,
@@ -266,7 +266,7 @@ export function buildReport(
   const pdArray    = analyzePdArray(candles, timeframe);
   const dailyBias  = analyzeDailyBias(options.dailyCandles ?? []);
 
-  // Apply HTF bias alignment to OB confidence (available here where bias is known)
+  // 将高周期偏好一致性应用到 OB 置信度（此处偏好已知）
   const bias = structure.bias !== "neutral" ? structure.bias : dailyBias.bias;
   for (const ob of orderBlocks) {
     if (ob.type === (bias === "bullish" ? "bullish" : "bearish")) {
@@ -293,7 +293,7 @@ export function buildReport(
 
   const currentPrice = candles[candles.length - 1].close;
 
-  // ── Build draw targets with confluence-boosted scoring ─────────────────────
+  // ── 构建带共振加成的目标位评分 ────────────────────────────────────────────
   const draw: DrawTarget[] = [];
 
   if (liquidity.nearestBSL) {
@@ -374,7 +374,7 @@ export function buildReport(
 
   const recentCandles = candles.slice(-100);
 
-  // Build preliminary report (without narrative) to pass into narrative builder
+  // 先构建不含叙事的初步报告，传给叙事构建器
   const partial = {
     symbol, market, timeframe, currentPrice,
     generatedAt: Date.now() / 1000,

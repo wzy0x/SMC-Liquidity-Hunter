@@ -2,7 +2,7 @@ import type { FastMCP } from "fastmcp";
 import { candleStore } from "../../realtime/candle-store.js";
 
 export function registerCandleResource(server: FastMCP): void {
-  // Resource template: dynamic URI with market/symbol/timeframe params
+  // 资源模板：带 market/symbol/timeframe 参数的动态 URI
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (server as any).addResourceTemplate?.({
     name: "Live Market Candles",

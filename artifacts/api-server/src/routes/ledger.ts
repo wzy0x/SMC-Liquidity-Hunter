@@ -14,8 +14,8 @@ import { buildReport } from "../lib/smc/report.js";
 const router: IRouter = Router();
 const ledgerService = new TradeLedgerService();
 const matrixService = new PerformanceMatrixService();
-// Pick broker: Alpaca paper trading if credentials are set, otherwise mock.
-// This is evaluated once at module load — restart the server after setting keys.
+// 选择券商：设置了凭证则用 Alpaca 模拟盘，否则用模拟券商。
+// 这在模块加载时求值一次 —— 设置密钥后需要重启服务。
 const brokerAdapter =
   process.env.ALPACA_API_KEY_ID && process.env.ALPACA_API_SECRET_KEY
     ? new AlpacaAdapter()
@@ -23,14 +23,12 @@ const brokerAdapter =
 const executionManager = new ExecutionManager(brokerAdapter, "REVIEW");
 const signalGenerator = new SignalGenerator();
 
-// Whether a Postgres database is configured. When false, the read-only ledger
-// and performance-matrix endpoints return empty shapes (and the frontend shows
-// its "no data yet" empty states) instead of throwing 500s. This keeps the
-// Analytics page demoable without a provisioned database — the SMC engine, AI
-// agents, and chart do not depend on the DB.
+// 是否配置了 Postgres 数据库。为 false 时，只读的台账与绩效矩阵接口
+// 返回空结构（前端显示"暂无数据"的空状态）而不是抛 500。
+// 这让分析页在没有数据库时也能演示 —— SMC 引擎、AI 智能体、图表都不依赖 DB。
 const dbConfigured = !!process.env.DATABASE_URL;
 
-// ─── GET /api/ledger — Query signals ──────────────────────────────────────────
+// ─── GET /api/ledger —— 查询信号 ──────────────────────────────────────────────
 
 router.get("/ledger", async (req, res) => {
   if (!dbConfigured) {
@@ -48,7 +46,7 @@ router.get("/ledger", async (req, res) => {
       limit: limit ? parseInt(limit as string) : 50,
     });
 
-    // Calculate aggregate metrics
+    // 计算汇总指标
     const metrics = matrixService.calculateMetrics(signals);
 
     res.json({ signals, metrics });
@@ -57,7 +55,7 @@ router.get("/ledger", async (req, res) => {
   }
 });
 
-// ─── GET /api/ledger/pending — Signals awaiting outcome ───────────────────────
+// ─── GET /api/ledger/pending —— 等待结果的信号 ────────────────────────────────
 
 router.get("/ledger/pending", async (_req, res) => {
   if (!dbConfigured) {
@@ -72,7 +70,7 @@ router.get("/ledger/pending", async (_req, res) => {
   }
 });
 
-// ─── GET /api/performance-matrix — Matrix data ────────────────────────────────
+// ─── GET /api/performance-matrix —— 矩阵数据 ──────────────────────────────────
 
 router.get("/performance-matrix", async (req, res) => {
   if (!dbConfigured) {
@@ -93,7 +91,7 @@ router.get("/performance-matrix", async (req, res) => {
   }
 });
 
-// ─── POST /api/signals/generate — Generate signals from live SMC analysis ─────
+// ─── POST /api/signals/generate —— 从实时 SMC 分析生成信号 ────────────────────
 
 router.post("/signals/generate", async (req, res) => {
   try {
@@ -107,16 +105,16 @@ router.post("/signals/generate", async (req, res) => {
     const tf = timeframe || "1h";
     const mkt = market as "crypto" | "forex";
 
-    // Fetch live candles
+    // 拉取实时 K 线
     const candles =
       mkt === "crypto"
         ? await fetchBinanceCandles(symbol as string, tf)
         : await fetchYahooCandles(symbol as string, tf);
 
-    // Run SMC analysis
+    // 运行 SMC 分析
     const report = buildReport(candles, symbol as string, mkt, tf);
 
-    // Generate signal
+    // 生成信号
     const signal = signalGenerator.generateFromReport(report, mkt, {
       source: "API_GENERATED",
     });
@@ -126,8 +124,8 @@ router.post("/signals/generate", async (req, res) => {
       return;
     }
 
-    // Log to ledger — best-effort. If no DB is configured (demo without
-    // Postgres), still return the generated signal so the UI can display it.
+    // 写入台账 —— 尽力而为。若未配置 DB（无 Postgres 的演示），
+    // 仍返回生成的信号以便界面展示。
     if (dbConfigured) {
       try {
         await ledgerService.logSignal(signal, "REVIEW");
@@ -142,10 +140,9 @@ router.post("/signals/generate", async (req, res) => {
   }
 });
 
-// ─── POST /api/signals/execute — Execute signal through broker ─────────────────
-// Uses the server's current execution mode (set via POST /api/broker/mode).
-// The mode is NOT accepted from the request body — this prevents any caller
-// from silently flipping the server to LIVE mode.
+// ─── POST /api/signals/execute —— 通过券商执行信号 ────────────────────────────
+// 使用服务端当前的执行模式（由 POST /api/broker/mode 设置）。
+// 不接受请求体里的 mode —— 防止任意调用方悄悄把服务端切到 LIVE 模式。
 
 router.post("/signals/execute", async (req, res) => {
   try {
@@ -158,7 +155,7 @@ router.post("/signals/execute", async (req, res) => {
 
     const result = await executionManager.executeSignal(signal);
 
-    // Log to ledger
+    // 写入台账
     await ledgerService.logSignal(
       signal,
       executionManager.getMode(),
@@ -171,9 +168,9 @@ router.post("/signals/execute", async (req, res) => {
   }
 });
 
-// ─── POST /api/broker/mode — Set execution mode ──────────────────────────────
-// Switching to LIVE requires { confirm: "LIVE" } as intentional friction.
-// Switching to REVIEW is always immediate (kill-switch path).
+// ─── POST /api/broker/mode —— 设置执行模式 ──────────────────────────────────
+// 切到 LIVE 需要 { confirm: "LIVE" } 作为刻意的摩擦力。
+// 切回 REVIEW 始终立即生效（紧急刹车路径）。
 
 router.post("/broker/mode", (req, res) => {
   try {
@@ -203,7 +200,7 @@ router.post("/broker/mode", (req, res) => {
   }
 });
 
-// ─── GET /api/broker/status — Broker connection + mode status ────────────────
+// ─── GET /api/broker/status —— 券商连接 + 模式状态 ──────────────────────────
 
 router.get("/broker/status", (_req, res) => {
   try {
@@ -219,7 +216,7 @@ router.get("/broker/status", (_req, res) => {
   }
 });
 
-// ─── GET /api/account — Broker account status ────────────────────────────────
+// ─── GET /api/account —— 券商账户状态 ────────────────────────────────────────
 
 router.get("/account", async (_req, res) => {
   try {
@@ -230,7 +227,7 @@ router.get("/account", async (_req, res) => {
   }
 });
 
-// ─── POST /api/performance-matrix/rebuild — Trigger full matrix rebuild ───────
+// ─── POST /api/performance-matrix/rebuild —— 触发全量矩阵重建 ────────────────
 
 router.post("/performance-matrix/rebuild", async (_req, res) => {
   try {

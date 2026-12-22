@@ -1,6 +1,6 @@
 import type { SmcReport, DrawTarget, Market } from "../smc/types.js";
 
-// ─── Enums (mirrored for server-side use without zod dependency) ───
+// ─── 枚举（服务端镜像，不依赖 zod） ───
 
 export enum SetupType {
   FVG = "FVG",
@@ -42,7 +42,7 @@ export enum AssetClass {
   CRYPTO = "CRYPTO",
 }
 
-// ─── Signal Generator Types ───
+// ─── 信号生成器类型 ───
 
 export interface UnifiedTradeSignal {
   id: string;
@@ -95,7 +95,7 @@ export interface SignalBatch {
   batch_id: string;
 }
 
-// ─── Helpers ───
+// ─── 辅助函数 ───
 
 function detectMarketRegime(
   report: SmcReport
@@ -119,7 +119,7 @@ function detectSetupType(report: SmcReport): { type: SetupType; subtype: SetupSu
   const unfilledFVGs = report.fvg.filter((g) => g.fillFraction < 0.5);
   const breaks = report.structure.breaks;
 
-  // Prioritize: OB > FVG > CHoCH > BOS > MSS > LIQUIDITY_SWEEP > SESSION_BREAKOUT
+  // 优先级：OB > FVG > CHoCH > BOS > MSS > LIQUIDITY_SWEEP > SESSION_BREAKOUT
   if (liveOBs.length > 0) {
     const bestOB = liveOBs.sort((a, b) => b.confidence - a.confidence)[0];
     if (bestOB.isBreaker) {
@@ -161,7 +161,7 @@ function detectSetupType(report: SmcReport): { type: SetupType; subtype: SetupSu
     }
   }
 
-  // Fallback: check for liquidity sweeps
+  // 兜底：检查流动性扫荡
   const sweptPools = report.liquidity.pools.filter((p) => p.wasSwept);
   if (sweptPools.length > 0) {
     return { type: SetupType.LIQUIDITY_SWEEP, subtype: SetupSubtype.BULLISH_CHOCH };
@@ -183,34 +183,34 @@ function detectSessionContext(report: SmcReport): string {
   return report.sessionState || "OFF_HOURS";
 }
 
-// ICT-style timeframe cascade: higher TFs set bias, execution TF triggers entry.
-// macro = 2 steps above execution, intermediate = 1 step above execution.
+// ICT 风格的周期级联：高周期定偏好，执行周期触发入场。
+// macro = 比执行周期高 2 级，intermediate = 比执行周期高 1 级。
 const TF_STEPS = ["1m", "5m", "15m", "1h", "4h", "1d", "1w"];
 
 function computeCascade(executionTf: string): { macro: string; intermediate: string; execution: string } {
   const idx = TF_STEPS.indexOf(executionTf);
   if (idx < 0) return { macro: "D1", intermediate: "1h", execution: executionTf };
 
-  // Go UP in timeframe: intermediate = 1 step larger, macro = 2 steps larger
+  // 向上找更大周期：intermediate = 大 1 级，macro = 大 2 级
   const intermediate = idx + 1 < TF_STEPS.length ? TF_STEPS[idx + 1] : executionTf;
   const macro = idx + 2 < TF_STEPS.length ? TF_STEPS[idx + 2] : intermediate;
   return { macro, intermediate, execution: executionTf };
 }
 
-// ─── Main Signal Generator ───
+// ─── 主信号生成器 ───
 
 /**
- * Generates UnifiedTradeSignal objects from an SmcReport.
+ * 根据 SmcReport 生成 UnifiedTradeSignal 对象。
  *
- * Extracts and formalizes the trade setup derivation logic from the frontend
- * IntelligenceSheet and ConfluenceSheet components into a reusable service.
+ * 把前端 IntelligenceSheet 和 ConfluenceSheet 组件中推导交易方案的
+ * 逻辑抽取并固化为可复用的服务。
  */
 export class SignalGenerator {
   private idCounter = 0;
 
   /**
-   * Generate a single-tf trade signal from an SmcReport.
-   * Mirrors the logic in IntelligenceSheet.tsx:deriveSetup()
+   * 根据 SmcReport 生成单周期交易信号。
+   * 与 IntelligenceSheet.tsx:deriveSetup() 中的逻辑保持一致。
    */
   generateFromReport(
     report: SmcReport,
@@ -227,7 +227,7 @@ export class SignalGenerator {
     const liveOBs = report.orderBlocks.filter((ob) => ob.valid && !ob.isMitigated);
     const unfilledFVGs = report.fvg.filter((g) => g.fillFraction < 0.5);
 
-    // ── Entry zone ──
+    // ── 入场区 ──
     let entryLow: number | null = null;
     let entryHigh: number | null = null;
     let entrySource = "";
@@ -270,7 +270,7 @@ export class SignalGenerator {
 
     const entryPrice = (entryLow + entryHigh) / 2;
 
-    // ── Stop Loss ──
+    // ── 止损 ──
     let stopLoss: number | null = null;
     if (direction === "long") {
       const sslPrice = report.liquidity.nearestSSL?.price;
@@ -288,22 +288,22 @@ export class SignalGenerator {
       }
     }
 
-    // ── Take Profit ──
+    // ── 止盈 ──
     const tp1 = report.draw[0] ?? null;
     const takeProfit = tp1?.price ?? (direction === "long" ? entryPrice * 1.02 : entryPrice * 0.98);
 
-    // ── R:R ──
+    // ── 盈亏比（R:R） ──
     const risk = Math.abs(entryPrice - stopLoss);
     const reward = Math.abs(takeProfit - entryPrice);
     const rrRatio = risk > 0 ? reward / risk : 1;
 
-    // ── Setup detection ──
+    // ── 形态检测 ──
     const { type: setupType, subtype: setupSubtype } = detectSetupType(report);
     const regime = detectMarketRegime(report);
     const htfBias = deriveBias(report);
     const sessionContext = detectSessionContext(report);
 
-    // ── Confluence checklist ──
+    // ── 共振检查清单 ──
     const hasStructureAlign = report.structure.bias !== "neutral";
     const hasFvgAlign = unfilledFVGs.length > 0;
     const hasOBAlign = liveOBs.length > 0;
@@ -387,8 +387,8 @@ export class SignalGenerator {
   }
 
   /**
-   * Generate signals from multiple SmcReports (multi-TF cascade).
-   * Mirrors the logic in ConfluenceSheet.tsx:deriveMultiTfSetup()
+   * 根据多个 SmcReport 生成信号（多周期级联）。
+   * 与 ConfluenceSheet.tsx:deriveMultiTfSetup() 中的逻辑保持一致。
    */
   generateFromCascade(
     sortedReports: Array<{ tf: string; report: SmcReport; role: string }>,
@@ -414,7 +414,7 @@ export class SignalGenerator {
     const liveOBs = entryReport.orderBlocks.filter((ob) => ob.valid && !ob.isMitigated);
     const unfilledFVGs = entryReport.fvg.filter((g) => g.fillFraction < 0.5);
 
-    // Entry zone from entry TF
+    // 入场区取自入场周期
     let entryLow: number | null = null;
     let entryHigh: number | null = null;
     let entrySource = "";
@@ -457,7 +457,7 @@ export class SignalGenerator {
 
     const entryPrice = (entryLow + entryHigh) / 2;
 
-    // SL from entry TF liquidity
+    // 止损取自入场周期的流动性
     let stopLoss: number;
     if (direction === "long") {
       const ssl = entryReport.liquidity.nearestSSL?.price;
@@ -467,7 +467,7 @@ export class SignalGenerator {
       stopLoss = bsl && bsl > entryReport.currentPrice ? bsl * 1.0005 : entryHigh * 1.0015;
     }
 
-    // TP1 from confirmation TF, TP2 from anchor TF
+    // TP1 取自确认周期，TP2 取自锚点周期
     const tp1 = confirmReport.draw[0] ?? entryReport.draw[0] ?? null;
     const takeProfit = tp1?.price ?? (direction === "long" ? entryPrice * 1.02 : entryPrice * 0.98);
 
@@ -475,7 +475,7 @@ export class SignalGenerator {
     const reward = Math.abs(takeProfit - entryPrice);
     const rrRatio = risk > 0 ? reward / risk : 1;
 
-    // Multi-TF confluence
+    // 多周期共振
     const htfAligned = deriveBias(anchorReport) === anchorBias;
     const mtfAligned = deriveBias(confirmReport) === anchorBias;
     const ltfAligned = deriveBias(entryReport) === anchorBias;

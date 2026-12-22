@@ -65,15 +65,15 @@ export function PerformanceMatrixHeatmap() {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>Multi-Dimensional Performance Matrix</CardTitle>
+        <CardTitle>多维绩效矩阵</CardTitle>
         <Select value={asset} onValueChange={setAsset}>
           <SelectTrigger className="w-[140px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="STOCK">Stocks</SelectItem>
-            <SelectItem value="FOREX">Forex</SelectItem>
-            <SelectItem value="CRYPTO">Crypto</SelectItem>
+            <SelectItem value="STOCK">股票</SelectItem>
+            <SelectItem value="FOREX">外汇</SelectItem>
+            <SelectItem value="CRYPTO">加密货币</SelectItem>
           </SelectContent>
         </Select>
       </CardHeader>
@@ -86,24 +86,24 @@ export function PerformanceMatrixHeatmap() {
           </div>
         ) : matrix.length === 0 ? (
           <p className="text-sm text-muted-foreground text-center py-8">
-            No performance matrix data yet. Run a backtest with at least 5
-            trades per combination to populate this view.
+            暂无绩效矩阵数据。每个组合至少需要 5 笔交易的回测结果
+            才能填充此视图。
           </p>
         ) : (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Setup</TableHead>
-                  <TableHead>Symbol</TableHead>
-                  <TableHead>TF Cascade</TableHead>
-                  <TableHead>Regime</TableHead>
-                  <TableHead>Session</TableHead>
-                  <TableHead className="text-right">Sharpe</TableHead>
-                  <TableHead className="text-right">Win %</TableHead>
+                  <TableHead>形态</TableHead>
+                  <TableHead>品种</TableHead>
+                  <TableHead>周期级联</TableHead>
+                  <TableHead>市场状态</TableHead>
+                  <TableHead>时段</TableHead>
+                  <TableHead className="text-right">夏普</TableHead>
+                  <TableHead className="text-right">胜率 %</TableHead>
                   <TableHead className="text-right">PF</TableHead>
-                  <TableHead className="text-right">Trials</TableHead>
-                  <TableHead>Sig.</TableHead>
+                  <TableHead className="text-right">样本数</TableHead>
+                  <TableHead>显著性</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

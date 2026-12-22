@@ -9,17 +9,16 @@ import { deriveSide } from "./BrokerAbstraction.js";
 import type { UnifiedTradeSignal } from "../services/SignalGenerator.js";
 import { logger } from "../logger.js";
 
-// ─── Constants ───────────────────────────────────────────────────────────────
+// ─── 常量 ───────────────────────────────────────────────────────────────────
 
-/** Alpaca Paper Trading API — hardcoded, never the live endpoint. */
+/** Alpaca 模拟盘交易 API —— 硬编码，绝不指向实盘端点。 */
 const PAPER_BASE = "https://paper-api.alpaca.markets";
 
-// ─── Symbol translation ──────────────────────────────────────────────────────
+// ─── 品种转换 ────────────────────────────────────────────────────────────────
 
 /**
- * Map Binance-style crypto symbols to Alpaca's BTC/USD format.
- * Only the pairs the app actually subscribes to are listed — anything else
- * gets a clean rejection rather than a guess.
+ * 把 Binance 风格的加密货币品种映射为 Alpaca 的 BTC/USD 格式。
+ * 只列出本应用实际订阅的交易对 —— 其他品种会直接拒绝而非靠猜。
  */
 const CRYPTO_SYMBOL_MAP: Record<string, string> = {
   BTCUSDT: "BTC/USD",
@@ -39,7 +38,7 @@ const CRYPTO_SYMBOL_MAP: Record<string, string> = {
 };
 
 function translateSymbol(signal: UnifiedTradeSignal): string | null {
-  // Forex is unsupported by Alpaca
+  // Alpaca 不支持外汇
   if (signal.asset_class === "FOREX" || signal.asset_class === ("FOREX" as any)) {
     return null;
   }
@@ -72,7 +71,7 @@ export class AlpacaAdapter implements BrokerAdapter {
     }
   }
 
-  // ── Helpers ──────────────────────────────────────────────────────────────
+  // ── 辅助方法 ──────────────────────────────────────────────────────────────
 
   private authHeaders(): Record<string, string> {
     return {
@@ -96,13 +95,13 @@ export class AlpacaAdapter implements BrokerAdapter {
     };
   }
 
-  // ── BrokerAdapter implementation ─────────────────────────────────────────
+  // ── BrokerAdapter 实现 ─────────────────────────────────────────────────────
 
   async executeOrder(
     signal: UnifiedTradeSignal,
     mode: "REVIEW" | "LIVE",
   ): Promise<ExecutionResult> {
-    // REVIEW mode — never call Alpaca, return a dry-run preview
+    // REVIEW 模式 —— 绝不调用 Alpaca，返回预演结果
     if (mode === "REVIEW") {
       return {
         success: true,
@@ -111,11 +110,11 @@ export class AlpacaAdapter implements BrokerAdapter {
         trade_signal_id: signal.id,
         executed_at: new Date(),
         actual_entry_price: signal.entry_price,
-        // no order_id — this was a preview
+        // 没有 order_id —— 这是预演
       };
     }
 
-    // Symbol checks
+    // 品种检查
     if (signal.asset_class === "FOREX") {
       return this.rejection(
         signal,
@@ -284,7 +283,7 @@ export class AlpacaAdapter implements BrokerAdapter {
   }
 }
 
-// ─── Status mapping ──────────────────────────────────────────────────────────
+// ─── 状态映射 ────────────────────────────────────────────────────────────────
 
 function mapAlpacaStatus(
   status: string | undefined,

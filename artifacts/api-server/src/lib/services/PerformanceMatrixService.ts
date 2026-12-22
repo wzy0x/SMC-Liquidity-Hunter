@@ -13,7 +13,7 @@ export interface PerformanceMetrics {
 
 export class PerformanceMatrixService {
   /**
-   * Calculate performance metrics from a list of trade records.
+   * 根据交易记录列表计算绩效指标。
    */
   calculateMetrics(tradeList: any[]): PerformanceMetrics {
     if (!tradeList || tradeList.length === 0) {
@@ -40,7 +40,7 @@ export class PerformanceMatrixService {
       };
     }
 
-    // Win rate
+    // 胜率
     const wins = closedTrades.filter((t) => {
       const outcome = typeof t.outcome === "string" ? JSON.parse(t.outcome) : t.outcome;
       return outcome?.win === true;
@@ -51,7 +51,7 @@ export class PerformanceMatrixService {
     }).length;
     const win_rate = closedTrades.length > 0 ? wins / closedTrades.length : 0;
 
-    // P&L extraction
+    // 盈亏提取
     const pnls: number[] = closedTrades.map((t) => {
       const outcome = typeof t.outcome === "string" ? JSON.parse(t.outcome) : t.outcome;
       return parseFloat(outcome?.pnl ?? "0");
@@ -77,20 +77,20 @@ export class PerformanceMatrixService {
         return Math.abs(parseFloat(outcome?.pnl ?? "0"));
       });
 
-    // Avg win / avg loss
+    // 平均盈利 / 平均亏损
     const avg_win = winPnls.length > 0 ? winPnls.reduce((a, b) => a + b, 0) / winPnls.length : 0;
     const avg_loss =
       lossPnls.length > 0 ? lossPnls.reduce((a, b) => a + b, 0) / lossPnls.length : 0;
     const profit_factor = avg_loss > 0 ? avg_win / avg_loss : avg_win > 0 ? 999 : 0;
 
-    // Sharpe ratio (simplified)
+    // 夏普比率（简化版）
     const mean = pnls.reduce((a, b) => a + b, 0) / pnls.length;
     const variance =
       pnls.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / pnls.length;
     const stdDev = Math.sqrt(variance);
     const sharpe_ratio = stdDev > 0 ? mean / stdDev : 0;
 
-    // Max drawdown
+    // 最大回撤
     let peak = 0;
     let max_drawdown = 0;
     let cumulativePnl = 0;
@@ -114,7 +114,7 @@ export class PerformanceMatrixService {
   }
 
   /**
-   * Update (or insert) the performance matrix row for a specific dimension combination.
+   * 为特定维度组合更新（或插入）绩效矩阵行。
    */
   async updateMatrixForCombination(
     assetClass: string,
@@ -125,7 +125,7 @@ export class PerformanceMatrixService {
     marketRegime: string,
     sessionContext: string
   ): Promise<void> {
-    // Fetch all trades matching this combination
+    // 拉取匹配该组合的全部交易
     const matchingTrades = await db
       .select()
       .from(trades)
@@ -138,7 +138,7 @@ export class PerformanceMatrixService {
         )
       );
 
-    // Further filter on JSONB fields
+    // 进一步按 JSONB 字段过滤
     const filtered = matchingTrades.filter((t) => {
       const ctx = t.analysis_context as any;
       const tfCascade = `${ctx?.timeframe_cascade?.macro ?? ""}_${ctx?.timeframe_cascade?.intermediate ?? ""}_${ctx?.timeframe_cascade?.execution ?? ""}`;
@@ -153,13 +153,13 @@ export class PerformanceMatrixService {
     });
 
     if (filtered.length < 5) {
-      // Need at least 5 trades for a meaningful matrix entry
+      // 至少需要 5 笔交易才有意义的矩阵条目
       return;
     }
 
     const metrics = this.calculateMetrics(filtered);
 
-    // Check if a row already exists for this combination
+    // 检查该组合是否已存在行
     const existing = await db
       .select()
       .from(performanceMatrix)
@@ -206,13 +206,13 @@ export class PerformanceMatrixService {
   }
 
   /**
-   * Recompute the entire performance matrix from all trades.
+   * 根据全部交易重新计算整个绩效矩阵。
    */
   async rebuildFullMatrix(): Promise<number> {
     const allTrades = await db.select().from(trades);
     const combos = new Map<string, any[]>();
 
-    // Group trades by dimension combination
+    // 按维度组合对交易分组
     for (const t of allTrades) {
       const ctx = t.analysis_context as any;
       const tfCascade = `${ctx?.timeframe_cascade?.macro ?? ""}_${ctx?.timeframe_cascade?.intermediate ?? ""}_${ctx?.timeframe_cascade?.execution ?? ""}`;
@@ -285,7 +285,7 @@ export class PerformanceMatrixService {
   }
 
   /**
-   * Get top-performing setups for a given asset class, ranked by Sharpe ratio.
+   * 获取某资产类别中表现最好的形态，按夏普比率排序。
    */
   async getTopSetupsByAsset(assetClass: string, limit = 10) {
     return db
@@ -297,7 +297,7 @@ export class PerformanceMatrixService {
   }
 
   /**
-   * Get all matrix rows with optional filters.
+   * 获取矩阵全部行，支持可选筛选条件。
    */
   async queryMatrix(filters: { asset?: string; detailed?: boolean; limit?: number }) {
     const conditions = [];
@@ -318,7 +318,7 @@ export class PerformanceMatrixService {
   }
 
   /**
-   * Get underperforming setups below a minimum Sharpe threshold.
+   * 获取低于最低夏普阈值的表现不佳形态。
    */
   async getUnderperformingSetups(minSharpe = 1.0) {
     return db

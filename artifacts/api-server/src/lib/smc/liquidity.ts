@@ -25,16 +25,16 @@ function wasSwept(pool: { price: number; type: string }, candle: Candle): boolea
 }
 
 /**
- * Estimate the probability (0–1) that an unswept pool will be swept soon.
+ * 估算一个未扫的池在近期被扫荡的概率（0–1）。
  *
- * Factors:
- *  - Distance from current price (exponential decay — closer = much more likely)
- *  - Number of equal-level touches (more resting orders = more likely to be hunted)
- *  - Session weight (London / NY sweeps are more common)
- *  - Recency (fresh pools are more relevant)
+ * 因子：
+ *  - 距当前价格的距离（指数衰减 —— 越近概率越高）
+ *  - 等价位触碰次数（挂单越多越可能被猎杀）
+ *  - 时段权重（伦敦 / 纽约时段扫荡更常见）
+ *  - 近期度（新形成的池更有参考价值）
  *
- * HTF bias alignment and nearby OB/FVG confluence are applied at draw-target
- * ranking time in report.ts where that context is available.
+ * 高周期偏好一致性与附近 OB/FVG 共振在 report.ts 中做目标排序时
+ * 才会应用（那里才有这些上下文）。
  */
 function estimateProbabilityOfSweep(
   price: number,
@@ -44,7 +44,7 @@ function estimateProbabilityOfSweep(
   decay: number,
 ): number {
   const distancePct   = Math.abs(price - currentPrice) / currentPrice;
-  // Exponential distance penalty: 5% away ≈ 0.22, 1% away ≈ 0.74
+  // 指数距离惩罚：相距 5% ≈ 0.22，相距 1% ≈ 0.74
   const distanceFactor = Math.exp(-distancePct * 30);
 
   const touchFactor   = Math.min(1, touches / 4) * 0.25;

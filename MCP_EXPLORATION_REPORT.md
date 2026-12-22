@@ -1,137 +1,137 @@
-# MCP Exploration Report — SMC Pulse Predict
+# MCP 探索报告 —— SMC Pulse Predict
 
-> **Date:** 2026-06-30  
-> **Goal:** Identify MCP (Model Context Protocol) options that integrate seamlessly with the existing real-time WebSocket infrastructure, SMC engine, and AI analyst to make the platform more reliable, agentic, and action-capable.
+> **日期：** 2026-06-30
+> **目标：** 找出能与现有实时 WebSocket 基础设施、SMC 引擎和 AI 分析师无缝集成的 MCP（Model Context Protocol，模型上下文协议）方案，让平台更可靠、更具智能体能力、更能执行动作。
 >
-> **📌 Implementation:** This exploration led to the Tier 3 MCP implementation — see [`MCP_TIER3_IMPLEMENTATION.md`](./MCP_TIER3_IMPLEMENTATION.md) for the build report and [`docs/MCP_CHAT_CAPABILITIES.md`](./docs/MCP_CHAT_CAPABILITIES.md) for a complete capabilities reference (FastMCP v4.3.2, 11 tools, 2 resources, 1 prompt, frontend UX).
+> **📌 实现情况：** 本次探索最终落地为第三级 MCP 实现 —— 构建报告见 [`MCP_TIER3_IMPLEMENTATION.md`](./MCP_TIER3_IMPLEMENTATION.md)，完整能力参考见 [`docs/MCP_CHAT_CAPABILITIES.md`](./docs/MCP_CHAT_CAPABILITIES.md)（FastMCP v4.3.2、11 个工具、2 个资源、1 个提示词、前端交互）。
 
 ---
 
-## Table of Contents
+## 目录
 
-1. [Current Project State](#1-current-project-state)
-2. [What MCP Can Add](#2-what-mcp-can-add)
-3. [MCP Framework Selection](#3-mcp-framework-selection)
-4. [Plug-and-Play MCP Servers](#4-plug-and-play-mcp-servers)
-5. [Custom SMC MCP Server Design](#5-custom-smc-mcp-server-design)
-6. [Integration Architecture](#6-integration-architecture)
-7. [Phase 1: Proof of Concept](#7-phase-1-proof-of-concept)
-8. [Phase 2: Full SMC Tool Suite](#8-phase-2-full-smc-tool-suite)
-9. [Phase 3: Multi-Provider AI + Actions](#9-phase-3-multi-provider-ai--actions)
-10. [Recommendation & Next Steps](#10-recommendation--next-steps)
+1. [当前项目状态](#1-当前项目状态)
+2. [MCP 能带来什么](#2-mcp-能带来什么)
+3. [MCP 框架选型](#3-mcp-框架选型)
+4. [开箱即用的 MCP 服务](#4-开箱即用的-mcp-服务)
+5. [自研 SMC MCP 服务设计](#5-自研-smc-mcp-服务设计)
+6. [集成架构](#6-集成架构)
+7. [阶段 1：概念验证](#7-阶段-1概念验证)
+8. [阶段 2：完整 SMC 工具集](#8-阶段-2完整-smc-工具集)
+9. [阶段 3：多提供商 AI + 动作能力](#9-阶段-3多提供商-ai--动作能力)
+10. [建议与下一步](#10-建议与下一步)
 
 ---
 
-## 1. Current Project State
+## 1. 当前项目状态
 
-### What We Have (Post-WebSocket Implementation)
+### 我们有什么（WebSocket 实现之后）
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│                     CURRENT ARCHITECTURE                    │
+│                     当前架构                                 │
 │                                                            │
-│  Browser ──REST──► Express 5 ──► SMC Engine ──► JSON      │
-│  Browser ──SSE───► /api/stream ──► candle-store ──► SSE   │
-│  Browser ──SSE───► /api/agents ──► Fireworks AI ──► SSE    │
+│  浏览器 ──REST──► Express 5 ──► SMC 引擎 ──► JSON           │
+│  浏览器 ──SSE───► /api/stream ──► candle-store ──► SSE      │
+│  浏览器 ──SSE───► /api/agents ──► Fireworks AI ──► SSE       │
 │                                                            │
-│  Binance US WS ──► candle-store ──► analysis-bridge        │
-│  Finnhub/Yahoo ──► candle-store ──► (rebuild on close)    │
+│  Binance US WS ──► candle-store ──► analysis-bridge         │
+│  Finnhub/Yahoo ──► candle-store ──► （收盘时重建）            │
 │                                                            │
-│  Strengths:                                                │
-│  ✅ Real-time crypto + forex data via WebSocket/SSE        │
-│  ✅ Server-side SMC rebuild on candle close (<100ms)       │
-│  ✅ SSE push to browser (no polling needed)                │
-│  ✅ Live price badge + chart updates                       │
-│  ✅ Graceful degradation (geo-fallback, no-key fallback)   │
-│  ✅ Structured Pino logging throughout                     │
+│  优势：                                                      │
+│  ✅ 通过 WebSocket/SSE 获取实时加密货币 + 外汇数据             │
+│  ✅ K 线收盘时服务端重建 SMC（<100ms）                        │
+│  ✅ SSE 推送浏览器（无需轮询）                                 │
+│  ✅ 实时价格徽标 + 图表更新                                    │
+│  ✅ 优雅降级（地域回退、无密钥兜底）                            │
+│  ✅ 全链路 Pino 结构化日志                                     │
 │                                                            │
-│  Gaps:                                                     │
-│  ❌ AI agent has no tool-calling capability                │
-│  ❌ No way for AI to fetch fresh data or run analysis      │
-│  ❌ Monolithic system prompt (3K tokens every call)        │
-│  ❌ Single AI provider (Fireworks only)                    │
-│  ❌ No action capability (alerts, scanning, comparison)    │
-│  ❌ No structured observability per AI tool call           │
-│  ❌ No way to expose SMC engine to external AI clients     │
+│  缺口：                                                      │
+│  ❌ AI 智能体没有工具调用能力                                   │
+│  ❌ AI 无法主动拉取新数据或运行分析                              │
+│  ❌ 单体式系统提示词（每次调用 3K token）                        │
+│  ❌ 单一 AI 提供商（只有 Fireworks）                            │
+│  ❌ 无动作能力（提醒、扫描、对比）                               │
+│  ❌ 每次 AI 工具调用没有结构化可观测性                           │
+│  ❌ 无法把 SMC 引擎暴露给外部 AI 客户端                          │
 └────────────────────────────────────────────────────────────┘
 ```
 
-### Key Insight
+### 关键洞察
 
-The real-time pipeline we built (WebSocket → candle-store → analysis-bridge → SSE) is **already an MCP-shaped architecture**. The candle store is an event-driven data source, the analysis bridge is a tool that computes on demand, and SSE is the transport. MCP formalizes this pattern with a standard protocol that any AI client can consume.
+我们构建的实时管线（WebSocket → candle-store → analysis-bridge → SSE）**本身就是 MCP 形态的架构**。K 线存储是事件驱动的数据源，分析桥是按需计算的工具，SSE 是传输层。MCP 用一套任何 AI 客户端都能消费的标准协议把这种模式正式化了。
 
 ---
 
-## 2. What MCP Can Add
+## 2. MCP 能带来什么
 
-### 2.1 Token Efficiency (15× Reduction)
+### 2.1 Token 效率（节省 15 倍）
 
-| Scenario | Current | With MCP |
+| 场景 | 现在 | 用 MCP 后 |
 |---|---|---|
-| User asks "What's the BTC structure?" | 3K-token system prompt with full SmcReport | ~200-token system prompt + AI calls `analyze_structure` tool |
-| User asks "Where's the nearest BSL?" | Another 3K tokens (full report re-sent) | AI calls `get_liquidity_map` tool (~500 tokens) |
-| 5-turn conversation | 15K tokens (5 × 3K) | ~1K tokens + 5 tool calls (~3K total) |
+| 用户问"BTC 结构如何？" | 带完整 SmcReport 的 3K token 系统提示词 | 约 200 token 系统提示词 + AI 调用 `analyze_structure` 工具 |
+| 用户问"最近的 BSL 在哪？" | 又 3K token（重发完整报告） | AI 调用 `get_liquidity_map` 工具（约 500 token） |
+| 5 轮对话 | 15K token（5 × 3K） | 约 1K token + 5 次工具调用（共约 3K） |
 
-### 2.2 AI Agency
+### 2.2 AI 自主性
 
-Current: AI receives a static dump of pre-computed data. It can't investigate, drill down, or cross-reference.
+现状：AI 接收的是预先算好的静态数据堆。它不能调查、钻取、交叉引用。
 
-With MCP: AI becomes an autonomous analyst that can:
-- Run `analyze_structure` → discover bearish bias → then specifically call `analyze_liquidity` for SSL pools
-- Fetch data for ETHUSDT after discovering SMT conditions on BTCUSDT
-- Compare multiple timeframes to validate a setup
-- Set price alerts when specific conditions are met
+用了 MCP：AI 成为自主分析师，可以：
+- 运行 `analyze_structure` → 发现看跌偏好 → 再专门调用 `analyze_liquidity` 查 SSL 池
+- 在 BTCUSDT 上发现 SMT 条件后，去拉 ETHUSDT 的数据
+- 对比多个周期来验证一个形态
+- 在满足特定条件时设置价格提醒
 
-### 2.3 Multi-Provider Support
+### 2.3 多提供商支持
 
-MCP is provider-agnostic. The same tools work with:
-- Claude (Anthropic)
-- GPT (OpenAI)
-- Llama (Fireworks, Groq, Together)
-- Local models (Ollama)
+MCP 与提供商无关。同一套工具可用于：
+- Claude（Anthropic）
+- GPT（OpenAI）
+- Llama（Fireworks、Groq、Together）
+- 本地模型（Ollama）
 
-### 2.4 Observability & Reliability
+### 2.4 可观测性与可靠性
 
-Every MCP tool call is:
-- **Logged** with input, output, timing, and error codes
-- **Retryable** on transient failures
-- **Independently fallible** — if `analyze_liquidity` fails, `analyze_structure` still works
-- **Auditable** — full trace of what the AI did and why
+每次 MCP 工具调用都：
+- **有日志** —— 记录输入、输出、耗时和错误码
+- **可重试** —— 对瞬时故障重试
+- **独立失败** —— `analyze_liquidity` 失败不影响 `analyze_structure`
+- **可审计** —— 完整追踪 AI 做了什么、为什么
 
 ---
 
-## 3. MCP Framework Selection
+## 3. MCP 框架选型
 
-### 3.1 Comparison
+### 3.1 对比
 
-| Framework | Language | Transports | Bundle Size | Best For |
+| 框架 | 语言 | 传输方式 | 包体积 | 最适合 |
 |---|---|---|---|---|
-| **FastMCP** (`fastmcp`) | TypeScript | stdio, SSE, HTTP Stream | ~40KB | Production servers, sessions, streaming |
-| **mcp-lite** (Fiberplane) | TypeScript | HTTP + SSE | Zero deps | Minimal, composable, edge runtimes |
-| **@modelcontextprotocol/sdk** (official) | TypeScript | stdio, Streamable HTTP | ~80KB | Raw control, spec compliance |
-| **@context-pods/server** | TypeScript | WebSocket, stdio | ~30KB | Dedicated WebSocket transport |
+| **FastMCP**（`fastmcp`） | TypeScript | stdio、SSE、HTTP Stream | 约 40KB | 生产服务、会话、流式 |
+| **mcp-lite**（Fiberplane） | TypeScript | HTTP + SSE | 零依赖 | 极简、可组合、边缘运行时 |
+| **@modelcontextprotocol/sdk**（官方） | TypeScript | stdio、Streamable HTTP | 约 80KB | 完全底层控制、严格遵循规范 |
+| **@context-pods/server** | TypeScript | WebSocket、stdio | 约 30KB | 专用 WebSocket 传输 |
 
-### 3.2 Recommendation: FastMCP
+### 3.2 推荐：FastMCP
 
-**Why FastMCP is the best fit for this project:**
+**为什么 FastMCP 最适合本项目：**
 
-1. **HTTP Streaming transport** — matches our existing SSE pattern. Can run on the same Express server as our REST API (port 8080). No separate process needed in development.
+1. **HTTP 流式传输** —— 与现有 SSE 模式一致。可以和 REST API 跑在同一个 Express 服务上（端口 8080）。开发时无需独立进程。
 
-2. **Session support** — enables per-user conversation state, which our AI Q&A already tracks manually. FastMCP formalizes this.
+2. **会话支持** —— 支持按用户的对话状态，而我们的 AI 问答目前是手工跟踪的。FastMCP 把它正式化了。
 
-3. **Streaming tool output** (`streamingHint: true`) — enables the AI to stream tool results token-by-token, matching our existing SSE UX.
+3. **流式工具输出**（`streamingHint: true`）—— 让 AI 逐 token 流式输出工具结果，匹配现有 SSE 交互体验。
 
-4. **Authentication** — built-in `authenticate` callback. We can reuse the existing `FIREWORKS_API_KEY` pattern or add scoped API keys.
+4. **鉴权** —— 内置 `authenticate` 回调。可复用现有 `FIREWORKS_API_KEY` 模式，或添加带作用域的 API 密钥。
 
-5. **Zod integration** — we already use Zod throughout the project (API validation). Tool parameters use the same Zod schemas.
+5. **Zod 集成** —— 项目里到处都在用 Zod（API 校验）。工具参数直接复用同一套 Zod 模式。
 
-6. **Stateless mode** — works on Replit's serverless-like environment. Each request creates a temporary session.
+6. **无状态模式** —— 适配 Replit 这种类 serverless 环境。每个请求创建一个临时会话。
 
-7. **Small footprint** — ~40KB, cold start < 100ms. Won't bloat the esbuild bundle.
+7. **体积小** —— 约 40KB，冷启动 < 100ms，不会撑大 esbuild 打包产物。
 
-8. **Active maintenance** — 2.2K+ GitHub stars, v3.x stable, frequent releases.
+8. **维护活跃** —— GitHub 2.2K+ 星，v3.x 稳定，发布频繁。
 
-### Installation
+### 安装
 
 ```bash
 pnpm add fastmcp --filter @workspace/api-server
@@ -139,188 +139,188 @@ pnpm add fastmcp --filter @workspace/api-server
 
 ---
 
-## 4. Plug-and-Play MCP Servers
+## 4. 开箱即用的 MCP 服务
 
-These are existing MCP servers that could be integrated with minimal effort:
+以下是只需很少工作即可接入的现成 MCP 服务：
 
-### 4.1 yfnhanced-mcp — Yahoo Finance Data (High Value, Zero Cost)
+### 4.1 yfnhanced-mcp —— Yahoo Finance 数据（高价值、零成本）
 
-**Description:** Enterprise-grade Yahoo Finance MCP server with circuit breaker, rate limiting, caching.
+**描述：** 企业级 Yahoo Finance MCP 服务，带熔断、限流、缓存。
 
-**Tools (13+):**
-- `get_quote` — Real-time quote with change %, 52-week range, market state
-- `get_historical_data` — OHLCV candles for any symbol/timeframe
-- `get_financial_statements` — Income statement, balance sheet, cash flow
-- `get_earnings` — Earnings history and estimates
-- `get_analyst_ratings` — Buy/hold/sell consensus
-- `get_options_chain` — Options data with Greeks
-- `get_news` — Financial news headlines
-- `get_screener` — Multi-criteria stock screening
-- `get_crypto_quote` — Crypto prices
-- `get_forex_quote` — Forex pair quotes
+**工具（13+）：**
+- `get_quote` —— 实时报价，含涨跌幅、52 周区间、市场状态
+- `get_historical_data` —— 任意品种/周期的 OHLCV K 线
+- `get_financial_statements` —— 利润表、资产负债表、现金流量表
+- `get_earnings` —— 盈利历史与预期
+- `get_analyst_ratings` —— 买入/持有/卖出共识
+- `get_options_chain` —— 期权数据与希腊值
+- `get_news` —— 金融新闻标题
+- `get_screener` —— 多条件股票筛选
+- `get_crypto_quote` —— 加密货币价格
+- `get_forex_quote` —— 外汇对报价
 
-**Integration value for SMC Pulse Predict:**
-- **Redundant data source** — if Binance WS fails, Yahoo MCP provides backup market data
-- **Fundamental context** — AI analyst can supplement SMC technical analysis with earnings, news, and analyst ratings
-- **Forex fallback** — replaces our custom Yahoo polling with a battle-tested implementation
+**对 SMC Pulse Predict 的集成价值：**
+- **冗余数据源** —— Binance WS 挂掉时，Yahoo MCP 提供备用行情
+- **基本面背景** —— AI 分析师可用财报、新闻、分析师评级补充 SMC 技术分析
+- **外汇兜底** —— 用它经过实战检验的实现替代我们自研的 Yahoo 轮询
 
-**Setup:**
+**安装：**
 ```bash
 npx yfnhanced-mcp
-# Add to Claude Desktop / Cursor / any MCP client config
+# 加入 Claude Desktop / Cursor / 任意 MCP 客户端配置
 ```
 
-**Cost:** Free, no API key required.
+**成本：** 免费，无需 API 密钥。
 
-**Risk:** Unofficial Yahoo API — same as our current Yahoo fetcher. The MCP server adds resilience (circuit breaker, retry, rate limiting) that our implementation lacks.
+**风险：** 非官方 Yahoo API —— 与现有 Yahoo 拉取器相同。该 MCP 服务额外提供了我们缺少的韧性（熔断、重试、限流）。
 
-### 4.2 CCXT MCP Server — Multi-Exchange Crypto (Medium Value)
+### 4.2 CCXT MCP 服务 —— 多交易所加密货币（中等价值）
 
-**Description:** Bridges LLMs to 20+ cryptocurrency exchanges via the CCXT unified API.
+**描述：** 通过 CCXT 统一 API 把大模型连到 20+ 家加密货币交易所。
 
-**Tools (24):**
-- Market data (tickers, order books, OHLCV)
-- Order management (create, cancel, fetch)
-- Balance and position queries
-- Exchange-specific operations
+**工具（24 个）：**
+- 行情数据（ticker、订单簿、OHLCV）
+- 订单管理（创建、取消、查询）
+- 余额与持仓查询
+- 交易所专属操作
 
-**Integration value:**
-- **Multi-exchange data** — supplement Binance US with data from Coinbase, Kraken, KuCoin
-- **Arbitrage detection** — AI can compare prices across exchanges
-- **Order execution** (future) — if the platform adds trading capability
+**集成价值：**
+- **多交易所数据** —— 用 Coinbase、Kraken、KuCoin 的数据补充 Binance US
+- **套利检测** —— AI 可对比各交易所价格
+- **订单执行**（未来）—— 如果平台增加交易能力
 
-**Setup:**
+**安装：**
 ```bash
 npx ccxt-mcp-server
 ```
 
-**Risk:** Requires per-exchange API keys for trading. Market data is free on most exchanges.
+**风险：** 交易需要各交易所 API 密钥。大多数交易所行情数据免费。
 
-### 4.3 mcp-avantage-server — Alpha Vantage (Medium Value)
+### 4.3 mcp-avantage-server —— Alpha Vantage（中等价值）
 
-**Description:** Full Alpha Vantage API wrapper. Stocks, forex, crypto, commodities, technical indicators, economic data.
+**描述：** Alpha Vantage API 的完整封装。股票、外汇、加密货币、大宗商品、技术指标、经济数据。
 
-**Integration value:**
-- **Technical indicators** — RSI, MACD, Bollinger, etc. as supplementary context alongside SMC analysis
-- **Economic calendar** — Fed meetings, NFP, CPI dates that impact SMC bias
-- **Commodity data** — Gold (XAU), Oil correlations
+**集成价值：**
+- **技术指标** —— RSI、MACD、布林带等，作为 SMC 分析的补充背景
+- **经济日历** —— 影响 SMC 偏好的美联储会议、非农、CPI 日期
+- **大宗商品数据** —— 黄金（XAU）、原油相关性
 
-**Setup:**
+**安装：**
 ```bash
 ALPHA_VANTAGE_API_KEY="your_key" npx mcp-avantage-server
 ```
 
-**Cost:** Free tier: 25 API calls/day. Premium: $50/month for 75 calls/min.
+**成本：** 免费层每天 25 次 API 调用；付费 $50/月，每分钟 75 次调用。
 
-### 4.4 TVControl — TradingView Desktop (Dev-Only)
+### 4.4 TVControl —— TradingView 桌面端（仅开发）
 
-**Description:** Controls TradingView Desktop via Chrome DevTools Protocol. 88 tools for chart reading, Pine Script, strategy backtesting.
+**描述：** 通过 Chrome DevTools Protocol 控制 TradingView 桌面端。88 个工具用于读图、Pine Script、策略回测。
 
-**Integration value:**
-- **Pine Script development** — AI can write, compile, and fix Pine Script indicators
-- **Strategy optimization** — Cartesian product sweeps across symbols, timeframes, parameters
-- **Chart vision** — AI can "see" charts and describe patterns
+**集成价值：**
+- **Pine Script 开发** —— AI 可编写、编译、修复 Pine Script 指标
+- **策略优化** —— 跨品种、周期、参数的笛卡尔积扫描
+- **图表视觉** —— AI 能"看"图并描述形态
 
-**Setup:**
+**安装：**
 ```bash
-# Requires TradingView Desktop with --remote-debugging-port=9222
+# 需要以 --remote-debugging-port=9222 启动 TradingView Desktop
 npx @ferroxlabs/tvcontrol
 ```
 
-**Risk:** Desktop-only, CDP-fragile, internal APIs change. **Not for production.**
+**风险：** 仅桌面端、CDP 脆弱、内部 API 会变。**不能用于生产。**
 
-### 4.5 Plug-and-Play Summary
+### 4.5 开箱即用服务汇总
 
-| Server | Value | Cost | Production Ready | Setup Effort |
+| 服务 | 价值 | 成本 | 可上生产 | 接入工作量 |
 |---|---|---|---|---|
-| **yfnhanced-mcp** | ⭐⭐⭐⭐⭐ | Free | ✅ Yes | `npx` one-liner |
-| **CCXT MCP** | ⭐⭐⭐ | Free* | ✅ Yes | `npx` one-liner |
-| **mcp-avantage** | ⭐⭐⭐ | Free tier | ✅ Yes | API key + `npx` |
-| **TVControl** | ⭐⭐ | Free | ❌ Dev only | TradingView Desktop |
+| **yfnhanced-mcp** | ⭐⭐⭐⭐⭐ | 免费 | ✅ 是 | `npx` 一行 |
+| **CCXT MCP** | ⭐⭐⭐ | 免费* | ✅ 是 | `npx` 一行 |
+| **mcp-avantage** | ⭐⭐⭐ | 有免费层 | ✅ 是 | API key + `npx` |
+| **TVControl** | ⭐⭐ | 免费 | ❌ 仅开发 | 需要 TradingView Desktop |
 
 ---
 
-## 5. Custom SMC MCP Server Design
+## 5. 自研 SMC MCP 服务设计
 
-The highest-value MCP server is a **custom server that wraps our SMC engine**. This is where MCP directly improves the platform's core functionality.
+价值最高的 MCP 服务是**封装我们 SMC 引擎的自研服务**。这才是 MCP 直接提升平台核心功能的地方。
 
-### 5.1 Architecture
+### 5.1 架构
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                SMC MCP Server (FastMCP)                      │
-│                runs on same Express process, port 8080/mcp   │
+│                SMC MCP 服务（FastMCP）                        │
+│                运行在同一 Express 进程，端口 8080/mcp          │
 │                                                             │
-│  Tools (12):                                                │
+│  工具（12 个）：                                              │
 │  ┌──────────────────────────────────────────────────────┐   │
 │  │ analyze_structure(symbol, market, timeframe)         │   │
-│  │   → StructureResult (pivots, BOS/CHoCH, bias, phase) │   │
+│  │   → StructureResult（摆动点、BOS/CHoCH、偏好、阶段）   │   │
 │  │                                                      │   │
 │  │ analyze_liquidity(symbol, market, timeframe)         │   │
-│  │   → LiquidityResult (BSL/SSL pools, sweep prob)      │   │
+│  │   → LiquidityResult（BSL/SSL 池、扫荡概率）           │   │
 │  │                                                      │   │
 │  │ analyze_order_blocks(symbol, market, timeframe)      │   │
-│  │   → OrderBlock[] (OBs, breakers, confidence)         │   │
+│  │   → OrderBlock[]（OB、破坏块、置信度）                 │   │
 │  │                                                      │   │
 │  │ analyze_fvg(symbol, market, timeframe)               │   │
-│  │   → FairValueGap[] (FVGs, fill fraction, inversion)  │   │
+│  │   → FairValueGap[]（FVG、回补比例、反向）             │   │
 │  │                                                      │   │
 │  │ analyze_pd_array(symbol, market, timeframe)          │   │
-│  │   → PdArrayResult (premium/discount/equilibrium)     │   │
+│  │   → PdArrayResult（溢价/折价/均衡）                   │   │
 │  │                                                      │   │
 │  │ get_daily_bias(symbol, market)                       │   │
-│  │   → DailyBiasResult (HTF bias, strength, evidence)   │   │
+│  │   → DailyBiasResult（高周期偏好、强度、证据）          │   │
 │  │                                                      │   │
 │  │ detect_smt(symbol1, symbol2, market, timeframe)     │   │
-│  │   → SmtDivergence (detected, type, confidence)       │   │
+│  │   → SmtDivergence（是否检测到、类型、置信度）          │   │
 │  │                                                      │   │
 │  │ get_draw_targets(symbol, market, timeframe)          │   │
-│  │   → DrawTarget[] (ranked price objectives)           │   │
+│  │   → DrawTarget[]（排序后的价格目标）                   │   │
 │  │                                                      │   │
 │  │ build_full_report(symbol, market, timeframe)         │   │
-│  │   → SmcReport (complete SMC analysis, all modules)   │   │
+│  │   → SmcReport（完整 SMC 分析，全部模块）               │   │
 │  │                                                      │   │
 │  │ get_live_candles(symbol, market, timeframe)          │   │
-│  │   → Candle[] (from candle-store, real-time)          │   │
+│  │   → Candle[]（来自 candle-store，实时）               │   │
 │  │                                                      │   │
 │  │ scan_all_timeframes(symbol, market)                  │   │
-│  │   → Record<Timeframe, SmcReport> (full cascade)      │   │
+│  │   → Record<Timeframe, SmcReport>（完整级联）          │   │
 │  │                                                      │   │
 │  │ set_price_alert(symbol, price, condition)            │   │
-│  │   → AlertConfirmation (future: alert system)         │   │
+│  │   → AlertConfirmation（未来：提醒系统）               │   │
 │  └──────────────────────────────────────────────────────┘   │
 │                                                             │
-│  Resources (4):                                             │
+│  资源（4 个）：                                               │
 │  ┌──────────────────────────────────────────────────────┐   │
 │  │ smc://candles/{market}/{symbol}/{timeframe}           │   │
-│  │   → Candle[] (live, from candle-store)                │   │
+│  │   → Candle[]（实时，来自 candle-store）               │   │
 │  │                                                      │   │
 │  │ smc://report/{market}/{symbol}/{timeframe}            │   │
-│  │   → SmcReport (cached, refreshed on candle close)    │   │
+│  │   → SmcReport（缓存，K 线收盘时刷新）                  │   │
 │  │                                                      │   │
 │  │ smc://symbols/{market}                               │   │
-│  │   → Symbol[] (supported trading pairs)               │   │
+│  │   → Symbol[]（支持的交易对）                          │   │
 │  │                                                      │   │
 │  │ smc://status                                        │   │
-│  │   → SystemStatus (WS health, candle counts, clients) │   │
+│  │   → SystemStatus（WS 健康、K 线计数、客户端数）        │   │
 │  └──────────────────────────────────────────────────────┘   │
 │                                                             │
-│  Prompts (3):                                               │
+│  提示词（3 个）：                                              │
 │  ┌──────────────────────────────────────────────────────┐   │
-│  │ smc-analysis — "Analyze {symbol} on {timeframe}       │   │
-│  │   using SMC methodology. Consider structure,          │   │
-│  │   liquidity, OBs, FVGs, and daily bias."              │   │
+│  │ smc-analysis —— "用 SMC 方法论分析 {symbol} 在         │   │
+│  │   {timeframe} 上的情况。考虑结构、流动性、OB、FVG      │   │
+│  │   以及日线偏好。"                                     │   │
 │  │                                                      │   │
-│  │ smc-multi-tf — "Perform a top-down multi-timeframe   │   │
-│  │   analysis of {symbol} across {style} style."         │   │
+│  │ smc-multi-tf —— "对 {symbol} 按 {style} 风格做         │   │
+│  │   自上而下的多周期分析。"                              │   │
 │  │                                                      │   │
-│  │ smc-sentiment — "Synthesize the current market       │   │
-│  │   narrative for {symbol} on {timeframe}."             │   │
+│  │ smc-sentiment —— "综合 {symbol} 在 {timeframe} 上      │   │
+│  │   的当前市场叙事。"                                   │   │
 │  └──────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-### 5.2 Code Example: analyze_structure Tool
+### 5.2 代码示例：analyze_structure 工具
 
 ```typescript
 // artifacts/mcp-server/src/tools/structure.ts
@@ -337,12 +337,12 @@ export function registerStructureTool(server: FastMCP) {
       "score, and ICT market phase (accumulation/manipulation/expansion/" +
       "distribution/continuation).",
     parameters: z.object({
-      symbol: z.string().describe("Trading symbol (e.g. BTCUSDT, EURUSD=X)"),
+      symbol: z.string().describe("交易品种（如 BTCUSDT、EURUSD=X）"),
       market: z.enum(["crypto", "forex"]),
       timeframe: z.enum(["1m","5m","15m","1h","4h","1d","1w"]),
     }),
     execute: async ({ symbol, market, timeframe }) => {
-      // Get candles from the real-time store (already populated by WS + backfill)
+      // 从实时存储获取 K 线（已由 WS + 回补填充）
       const candles = candleStore.getCandles(symbol, timeframe);
 
       if (candles.length < 10) {
@@ -369,8 +369,8 @@ export function registerStructureTool(server: FastMCP) {
             bias: result.bias,
             confidence: result.confidence,
             phase: result.phase,
-            pivots: result.pivots.slice(-10),     // last 10 pivots
-            breaks: result.breaks.slice(-8),       // last 8 breaks
+            pivots: result.pivots.slice(-10),     // 最近 10 个摆动点
+            breaks: result.breaks.slice(-8),       // 最近 8 次突破
             narrative: result.narrative,
             evidence: result.evidence,
           }, null, 2),
@@ -381,7 +381,7 @@ export function registerStructureTool(server: FastMCP) {
 }
 ```
 
-### 5.3 Code Example: Live Candle Resource
+### 5.3 代码示例：实时 K 线资源
 
 ```typescript
 // artifacts/mcp-server/src/resources/candles.ts
@@ -409,13 +409,13 @@ export function registerCandleResource(server: FastMCP) {
           count: candles.length,
           firstCandle: candles[0] ?? null,
           lastCandle: candles[candles.length - 1] ?? null,
-          candles, // full array
+          candles, // 完整数组
         }),
       };
     },
   });
 
-  // Auto-complete: list available symbols for the resource template
+  // 自动补全：为资源模板列出可用品种
   server.addResourceTemplateCompletion("smc://candles/{market}/{symbol}/{timeframe}", {
     async complete(uri, params) {
       if (!params.market) {
@@ -435,16 +435,16 @@ export function registerCandleResource(server: FastMCP) {
 }
 ```
 
-### 5.4 Server Startup (Integrated with Express)
+### 5.4 服务启动（与 Express 集成）
 
 ```typescript
 // artifacts/mcp-server/src/index.ts
 import { FastMCP } from "fastmcp";
 import { registerStructureTool } from "./tools/structure.js";
 import { registerLiquidityTool } from "./tools/liquidity.js";
-// ... other tool registrations
+// ... 其他工具注册
 import { registerCandleResource } from "./resources/candles.js";
-// ... other resource registrations
+// ... 其他资源注册
 
 export function createSmcMcpServer(): FastMCP {
   const server = new FastMCP({
@@ -456,7 +456,7 @@ export function createSmcMcpServer(): FastMCP {
       "BOS/CHoCH, liquidity pools, SMT divergence, and draw-on-liquidity targets.",
   });
 
-  // Register tools
+  // 注册工具
   registerStructureTool(server);
   registerLiquidityTool(server);
   registerOrderBlocksTool(server);
@@ -470,13 +470,13 @@ export function createSmcMcpServer(): FastMCP {
   registerScanAllTimeframesTool(server);
   registerSetAlertTool(server);
 
-  // Register resources
+  // 注册资源
   registerCandleResource(server);
   registerReportResource(server);
   registerSymbolsResource(server);
   registerStatusResource(server);
 
-  // Register prompts
+  // 注册提示词
   registerSmcAnalysisPrompt(server);
   registerMultiTfPrompt(server);
   registerSentimentPrompt(server);
@@ -485,120 +485,120 @@ export function createSmcMcpServer(): FastMCP {
 }
 ```
 
-### 5.5 Mounting on Express (Shared Process)
+### 5.5 挂载到 Express（同进程共享）
 
 ```typescript
-// In artifacts/api-server/src/app.ts or a new mcp-app.ts
+// 在 artifacts/api-server/src/app.ts 或新的 mcp-app.ts 中
 
 import express from "express";
 import { createSmcMcpServer } from "@workspace/mcp-server";
 
 const mcpServer = createSmcMcpServer();
 
-// Mount MCP on the same Express instance as our REST API
-// FastMCP's httpStream transport can share port 8080
+// 把 MCP 挂到与 REST API 相同的 Express 实例上
+// FastMCP 的 httpStream 传输可以共享 8080 端口
 await mcpServer.start({
   transportType: "httpStream",
   httpStream: {
-    // FastMCP adds /mcp and /sse endpoints to the Express app
+    // FastMCP 会向 Express 应用添加 /mcp 和 /sse 端点
     endpoint: "/api/mcp",
   },
 });
 ```
 
-**Result:** The MCP server runs in-process with the Express API, sharing the same port. Clients connect to `http://localhost:8080/api/mcp` for MCP tool calls.
+**结果：** MCP 服务与 Express API 同进程运行，共享端口。客户端连接 `http://localhost:8080/api/mcp` 发起 MCP 工具调用。
 
 ---
 
-## 6. Integration Architecture
+## 6. 集成架构
 
-### 6.1 Full System with MCP
+### 6.1 带 MCP 的完整系统
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│                        BROWSER                                    │
+│                        浏览器                                     │
 │  Dashboard │ ChartView │ AgentChat │ AgentPipeline               │
-│  (TanStack Query + useRealtimeStream SSE)                        │
+│  （TanStack Query + useRealtimeStream SSE）                       │
 └────────────┬─────────────────────────────────────────────────────┘
-             │ REST + SSE (existing, unchanged)
+             │ REST + SSE（现有，不变）
              │
 ┌────────────▼─────────────────────────────────────────────────────┐
-│                   EXPRESS 5 (port 8080)                           │
+│                   EXPRESS 5（端口 8080）                          │
 │                                                                   │
 │  /api/analysis/*     /api/agents/*     /api/stream/*             │
-│  (existing REST)     (existing AI)     (existing SSE)            │
+│  （现有 REST）        （现有 AI）        （现有 SSE）               │
 │                                                                   │
-│  /api/mcp  ←── NEW: FastMCP HTTP Stream endpoint                 │
+│  /api/mcp  ←── 新增：FastMCP HTTP Stream 端点                     │
 │  ┌──────────────────────────────────────────────────────────┐    │
-│  │  SMC MCP Server (in-process)                              │    │
-│  │  Tools (12) │ Resources (4) │ Prompts (3)                │    │
+│  │  SMC MCP 服务（同进程）                                    │    │
+│  │  工具（12）│ 资源（4）│ 提示词（3）                          │    │
 │  │                                                          │    │
-│  │  Shares: candleStore, sseManager, SMC engine modules     │    │
-│  │  Adds: tool-call logging, retry, circuit breaker         │    │
+│  │  共享：candleStore、sseManager、SMC 引擎模块               │    │
+│  │  新增：工具调用日志、重试、熔断                             │    │
 │  └──────────────────────────────────────────────────────────┘    │
 └──────────────────────────────────────────────────────────────────┘
              │
-             │ MCP protocol (tool calls)
+             │ MCP 协议（工具调用）
              │
 ┌────────────▼─────────────────────────────────────────────────────┐
-│                     AI CLIENTS                                    │
+│                     AI 客户端                                     │
 │                                                                   │
-│  Claude Desktop ──► MCP client ──► /api/mcp                      │
-│  Claude Code    ──► MCP client ──► /api/mcp                      │
-│  Cursor/Copilot ──► MCP client ──► /api/mcp                      │
-│  Fireworks AI   ──► Tool use    ──► /api/mcp (via Express proxy) │
-│  Custom GPT     ──► Function calling ──► /api/mcp                │
+│  Claude Desktop ──► MCP 客户端 ──► /api/mcp                      │
+│  Claude Code    ──► MCP 客户端 ──► /api/mcp                      │
+│  Cursor/Copilot ──► MCP 客户端 ──► /api/mcp                      │
+│  Fireworks AI   ──► 工具调用    ──► /api/mcp（经 Express 代理）    │
+│  自定义 GPT      ──► 函数调用    ──► /api/mcp                     │
 └──────────────────────────────────────────────────────────────────┘
 
-OPTIONAL: Supplementary MCP Servers (separate processes)
+可选：补充 MCP 服务（独立进程）
 ┌──────────────────────────────────────────────────────────────────┐
-│  yfnhanced-mcp    (Yahoo Finance data, free, no key)             │
-│  ccxt-mcp-server  (Multi-exchange crypto, free market data)      │
-│  mcp-avantage     (Alpha Vantage, free tier)                     │
+│  yfnhanced-mcp    （Yahoo Finance 数据，免费，无需密钥）           │
+│  ccxt-mcp-server  （多交易所加密，免费行情）                      │
+│  mcp-avantage     （Alpha Vantage，有免费层）                     │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-### 6.2 Data Flow: MCP-Aware AI Query
+### 6.2 数据流：支持 MCP 的 AI 查询
 
 ```
-User: "What's the BTCUSDT structure on 4h, and where's the nearest liquidity?"
+用户："BTCUSDT 在 4h 上的结构如何，最近的流动性在哪？"
   │
   ▼
-AI Client (Claude/GPT/Fireworks)
-  │  1. Calls analyze_structure("BTCUSDT", "crypto", "4h")
-  │     → MCP server → candleStore.getCandles() → SMC engine
+AI 客户端（Claude/GPT/Fireworks）
+  │  1. 调用 analyze_structure("BTCUSDT", "crypto", "4h")
+  │     → MCP 服务 → candleStore.getCandles() → SMC 引擎
   │     ← { bias: "bearish", confidence: 0.72, phase: "expansion", ... }
   │
-  │  2. Calls analyze_liquidity("BTCUSDT", "crypto", "4h")
-  │     → MCP server → candleStore.getCandles() → SMC engine
+  │  2. 调用 analyze_liquidity("BTCUSDT", "crypto", "4h")
+  │     → MCP 服务 → candleStore.getCandles() → SMC 引擎
   │     ← { nearestBSL: {price: 65549, score: 0.81},
   │          nearestSSL: {price: 59093, score: 0.94, probSweep: 0.71} }
   │
-  │  3. AI synthesizes: "BTCUSDT 4h is bearish (72% confidence, expansion phase).
-  │     SSL at 59,093 has a 71% probability of being swept and sits just below
-  │     current price. This is the most likely draw on liquidity."
+  │  3. AI 综合："BTCUSDT 4h 看跌（72% 置信度，扩张阶段）。
+  │     59,093 的 SSL 有 71% 的扫荡概率，就在当前价格下方。
+  │     这是最可能的流动性目标。"
   │
   ▼
-Response to user (specific, grounded in live data, ~500 tokens total)
+回复用户（具体、基于实时数据，总计约 500 token）
 ```
 
-### 6.3 AgentChat MCP Integration
+### 6.3 AgentChat 的 MCP 集成
 
-The existing `POST /api/agents/ask` endpoint can be upgraded to use MCP tools:
+现有 `POST /api/agents/ask` 端点可以升级为使用 MCP 工具：
 
 ```typescript
-// routes/agents.ts — new MCP-aware endpoint
+// routes/agents.ts —— 新的支持 MCP 的端点
 router.post("/agents/ask-mcp", async (req, res) => {
   const { question, history = [] } = req.body;
 
-  // Lightweight system prompt (~200 tokens vs current 3K)
+  // 轻量系统提示词（约 200 token，对比当前 3K）
   const systemPrompt = `You are an SMC analyst with access to market analysis tools.
     Use the tools to fetch live data. Never guess — always call the appropriate tool.
     Available: analyze_structure, analyze_liquidity, analyze_order_blocks,
     analyze_fvg, analyze_pd_array, get_daily_bias, detect_smt,
     get_draw_targets, build_full_report, get_live_candles.`;
 
-  // Use Fireworks AI with tool definitions
+  // 使用带工具定义的 Fireworks AI
   const response = await fetch(`${FIREWORKS_BASE}/chat/completions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}` },
@@ -610,43 +610,43 @@ router.post("/agents/ask-mcp", async (req, res) => {
         ...history.slice(-8),
         { role: "user", content: question },
       ],
-      tools: MCP_TOOLS_AS_OPENAI_FORMAT, // Convert MCP tools to OpenAI format
+      tools: MCP_TOOLS_AS_OPENAI_FORMAT, // 把 MCP 工具转换为 OpenAI 格式
       tool_choice: "auto",
     }),
   });
 
-  // Handle tool calls by routing to MCP server, returning results to AI
-  // Stream the final response to the browser
+  // 处理工具调用：路由到 MCP 服务，把结果回传给 AI
+  // 把最终回答流式发给浏览器
 });
 ```
 
 ---
 
-## 7. Phase 1: Proof of Concept
+## 7. 阶段 1：概念验证
 
-### Goal
+### 目标
 
-A working MCP server with 2 tools (`analyze_structure`, `analyze_liquidity`) + 1 resource (`smc://candles`) running in-process with the Express server. Connectable from Claude Desktop or Claude Code.
+一个可用的 MCP 服务，含 2 个工具（`analyze_structure`、`analyze_liquidity`）+ 1 个资源（`smc://candles`），与 Express 服务同进程运行。可从 Claude Desktop 或 Claude Code 连接。
 
-### Files (New Package)
+### 文件（新包）
 
 ```
 artifacts/mcp-server/
 ├── package.json              # @workspace/mcp-server
 ├── tsconfig.json
-├── build.mjs                 # esbuild bundler
+├── build.mjs                 # esbuild 打包
 ├── src/
-│   ├── index.ts              # createSmcMcpServer() factory
+│   ├── index.ts              # createSmcMcpServer() 工厂
 │   ├── tools/
 │   │   ├── index.ts
-│   │   ├── structure.ts       # analyze_structure tool
-│   │   └── liquidity.ts       # analyze_liquidity tool
+│   │   ├── structure.ts       # analyze_structure 工具
+│   │   └── liquidity.ts       # analyze_liquidity 工具
 │   ├── resources/
 │   │   ├── index.ts
-│   │   └── candles.ts         # smc://candles resource
+│   │   └── candles.ts         # smc://candles 资源
 │   └── lib/
-│       ├── logger.ts          # Tool-call structured logger
-│       └── metrics.ts         # Per-tool timing/error metrics
+│       ├── logger.ts          # 工具调用结构化日志
+│       └── metrics.ts         # 各工具耗时/错误指标
 └── tests/
     ├── tools/
     │   ├── structure.test.ts
@@ -655,7 +655,7 @@ artifacts/mcp-server/
         └── btc-4h-candles.json
 ```
 
-### MCP Client Configuration (Claude Desktop / Claude Code)
+### MCP 客户端配置（Claude Desktop / Claude Code）
 
 ```json
 {
@@ -668,26 +668,26 @@ artifacts/mcp-server/
 }
 ```
 
-### Success Criteria
+### 验收标准
 
-1. ✅ `analyze_structure` returns valid StructureResult from live candle-store data
-2. ✅ `analyze_liquidity` returns LiquidityResult with BSL/SSL pools
-3. ✅ `smc://candles` resource returns candles from the real-time store
-4. ✅ Tool calls are logged with timing and error codes
-5. ✅ Claude Desktop can connect and call tools
-6. ✅ No regression: existing REST, SSE, and WebSocket continue working
+1. ✅ `analyze_structure` 能从实时 candle-store 数据返回合法的 StructureResult
+2. ✅ `analyze_liquidity` 返回带 BSL/SSL 池的 LiquidityResult
+3. ✅ `smc://candles` 资源从实时存储返回 K 线
+4. ✅ 工具调用记录耗时和错误码
+5. ✅ Claude Desktop 能连接并调用工具
+6. ✅ 无回归：现有 REST、SSE、WebSocket 继续可用
 
-### Effort: 2–3 days
+### 工作量：2–3 天
 
 ---
 
-## 8. Phase 2: Full SMC Tool Suite
+## 8. 阶段 2：完整 SMC 工具集
 
-### Goal
+### 目标
 
-All 12 tools + 4 resources + 3 prompts. MCP-aware AgentChat endpoint. Frontend tool-call cards.
+全部 12 个工具 + 4 个资源 + 3 个提示词。支持 MCP 的 AgentChat 端点。前端工具调用卡片。
 
-### New Files
+### 新文件
 
 ```
 artifacts/mcp-server/src/
@@ -698,10 +698,10 @@ artifacts/mcp-server/src/
 │   ├── daily-bias.ts
 │   ├── smt.ts
 │   ├── draw-targets.ts
-│   ├── full-report.ts        # Composite: runs all 8 modules
-│   ├── live-candles.ts       # Direct candle-store access
-│   ├── scan-all-timeframes.ts # Multi-TF cascade
-│   └── set-alert.ts          # In-memory price alerts
+│   ├── full-report.ts        # 复合：运行全部 8 个模块
+│   ├── live-candles.ts       # 直接访问 candle-store
+│   ├── scan-all-timeframes.ts # 多周期级联
+│   └── set-alert.ts          # 内存价格提醒
 ├── resources/
 │   ├── report.ts
 │   ├── symbols.ts
@@ -711,99 +711,99 @@ artifacts/mcp-server/src/
     ├── multi-tf.ts
     └── sentiment.ts
 
-Modified:
-  artifacts/api-server/src/routes/agents.ts  ← Add /agents/ask-mcp endpoint
+修改：
+  artifacts/api-server/src/routes/agents.ts  ← 添加 /agents/ask-mcp 端点
   artifacts/liquidity-hunter/src/components/
-    ├── AgentChat.tsx        ← Tool call card rendering
-    └── AgentPipeline.tsx    ← MCP-aware pipeline mode
+    ├── AgentChat.tsx        ← 工具调用卡片渲染
+    └── AgentPipeline.tsx    ← 支持 MCP 的流水线模式
 ```
 
-### Effort: 1–2 weeks
+### 工作量：1–2 周
 
 ---
 
-## 9. Phase 3: Multi-Provider AI + Actions
+## 9. 阶段 3：多提供商 AI + 动作能力
 
-### Goal
+### 目标
 
-Provider-agnostic AI with persistent alerts, backtesting, and strategy optimization.
+提供商无关的 AI，带持久化提醒、回测和策略优化。
 
-### Features
+### 特性
 
-- **Multi-provider AI** — switch between Claude, GPT, Fireworks, or local models without code changes
-- **Price alert system** — AI sets alerts via `set_price_alert`, server monitors via candle-store, pushes notifications via SSE
-- **Pattern backtesting** — AI can define a setup, run it through historical candles, get win rate + expectancy
-- **Trade journal** — AI logs setups, tracks outcomes, learns from results
-- **Supplementary MCP integration** — yfnhanced-mcp for fundamentals, CCXT for multi-exchange data
+- **多提供商 AI** —— 无需改代码即可在 Claude、GPT、Fireworks 或本地模型之间切换
+- **价格提醒系统** —— AI 通过 `set_price_alert` 设提醒，服务端经 candle-store 监控，经 SSE 推送通知
+- **形态回测** —— AI 可定义一个形态，在历史 K 线上运行，得到胜率 + 期望值
+- **交易日志** —— AI 记录形态、跟踪结果、从结果中学习
+- **补充 MCP 集成** —— yfnhanced-mcp 补充基本面，CCXT 补充多交易所数据
 
-### Effort: 2–4 weeks
+### 工作量：2–4 周
 
 ---
 
-## 10. Recommendation & Next Steps
+## 10. 建议与下一步
 
-### Immediate: Install FastMCP and Build PoC
+### 立即行动：安装 FastMCP 并构建概念验证
 
 ```bash
-# 1. Install FastMCP in the monorepo
+# 1. 在 monorepo 中安装 FastMCP
 pnpm add fastmcp --filter @workspace/api-server
 
-# 2. Create the MCP server package
+# 2. 创建 MCP 服务包
 mkdir -p artifacts/mcp-server/src/{tools,resources,lib}
 mkdir -p artifacts/mcp-server/tests/fixtures
 
-# 3. Implement Phase 1 (2 tools, 1 resource, 2 days)
+# 3. 实现阶段 1（2 个工具、1 个资源、2 天）
 ```
 
-### Why FastMCP Over Raw SDK
+### 为什么选 FastMCP 而非原生 SDK
 
-| Factor | Raw @modelcontextprotocol/sdk | FastMCP |
+| 因素 | 原生 @modelcontextprotocol/sdk | FastMCP |
 |---|---|---|
-| Boilerplate per tool | ~40 lines | ~15 lines |
-| HTTP transport setup | Manual Express wiring | `server.start({ transportType: "httpStream" })` |
-| Zod integration | Manual schema conversion | Native `parameters: z.object({...})` |
-| Session management | Manual | Built-in `context.session` |
-| Streaming tool output | Manual | `streamingHint: true` |
-| Authentication | Manual | `authenticate` callback |
-| TypeScript types | Complex generics | Clean, inferred types |
+| 每个工具的样板代码 | 约 40 行 | 约 15 行 |
+| HTTP 传输配置 | 手工接 Express | `server.start({ transportType: "httpStream" })` |
+| Zod 集成 | 手工转换模式 | 原生 `parameters: z.object({...})` |
+| 会话管理 | 手工 | 内置 `context.session` |
+| 流式工具输出 | 手工 | `streamingHint: true` |
+| 鉴权 | 手工 | `authenticate` 回调 |
+| TypeScript 类型 | 复杂泛型 | 干净、可推断的类型 |
 
-### Risk Assessment
+### 风险评估
 
-| Risk | Likelihood | Mitigation |
+| 风险 | 可能性 | 缓解措施 |
 |---|---|---|
-| FastMCP API changes (pre-1.0) | Medium | Pin version, wrap in factory function |
-| MCP tools expose internal data | Low | Zod validation, no sensitive data in tool output |
-| Performance overhead | Low | In-process (no IPC), tools call existing functions directly |
-| Breaking existing REST/SSE | Low | MCP on separate endpoint `/api/mcp`, no shared mutation |
+| FastMCP API 变更（1.0 之前） | 中 | 锁定版本，封装在工厂函数里 |
+| MCP 工具暴露内部数据 | 低 | Zod 校验，工具输出不含敏感数据 |
+| 性能开销 | 低 | 同进程（无 IPC），工具直接调用现有函数 |
+| 破坏现有 REST/SSE | 低 | MCP 走独立端点 `/api/mcp`，无共享可变状态 |
 
-### What Stays Unchanged
+### 保持不变的部分
 
-- REST API (`/api/analysis/*`, `/api/agents/*`, `/api/stream/*`)
-- WebSocket pipeline (Binance, Finnhub/Yahoo)
-- Candle store, SSE manager, analysis bridge
-- Dashboard, ChartView, AgentChat, AgentPipeline
-- All existing documentation
+- REST API（`/api/analysis/*`、`/api/agents/*`、`/api/stream/*`）
+- WebSocket 管线（Binance、Finnhub/Yahoo）
+- K 线存储、SSE 管理器、分析桥
+- Dashboard、ChartView、AgentChat、AgentPipeline
+- 全部现有文档
 
-MCP is **purely additive** — it exposes the existing infrastructure through a standard protocol without modifying any of the current data flows.
+MCP 是**纯增量**的 —— 它通过标准协议暴露现有基础设施，不修改任何现有数据流。
 
 ---
 
-## Appendix: Quick Reference
+## 附录：快速参考
 
-### FastMCP Tool Pattern
+### FastMCP 工具模式
 
 ```typescript
 server.addTool({
   name: "tool_name",              // snake_case
   description: "What it does",
-  parameters: z.object({ ... }),  // Zod schema
-  execute: async (args) => {      // Return string or content array
+  parameters: z.object({ ... }),  // Zod 模式
+  execute: async (args) => {      // 返回字符串或内容数组
     return { content: [{ type: "text", text: result }] };
   },
 });
 ```
 
-### FastMCP Resource Pattern
+### FastMCP 资源模式
 
 ```typescript
 server.addResource({
@@ -817,7 +817,7 @@ server.addResource({
 });
 ```
 
-### Claude Desktop Config
+### Claude Desktop 配置
 
 ```json
 {
@@ -830,7 +830,7 @@ server.addResource({
 }
 ```
 
-### Cursor / Claude Code Config
+### Cursor / Claude Code 配置
 
 ```json
 {

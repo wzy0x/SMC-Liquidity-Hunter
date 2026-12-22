@@ -4,11 +4,17 @@ import { runAgentPipeline, type PipelineEvent } from "@/lib/api";
 import type { SmcReport } from "@workspace/api-client-react";
 
 const AGENTS = ["Structure Agent", "Liquidity Agent", "FVG Agent", "Confluence Agent"];
+const AGENT_LABEL: Record<string, string> = {
+  "Structure Agent": "结构智能体",
+  "Liquidity Agent": "流动性智能体",
+  "FVG Agent": "FVG 智能体",
+  "Confluence Agent": "共振智能体",
+};
 const AGENT_DESC: Record<string, string> = {
-  "Structure Agent": "Analyzes MSS, BOS, trend control",
-  "Liquidity Agent": "Maps BSL/SSL pools and hunt probability",
-  "FVG Agent": "Identifies imbalance zones and fill likelihood",
-  "Confluence Agent": "Synthesizes all agents into final narrative",
+  "Structure Agent": "分析 MSS、BOS 与趋势掌控方",
+  "Liquidity Agent": "梳理 BSL/SSL 池与扫荡概率",
+  "FVG Agent": "识别失衡区与回补可能性",
+  "Confluence Agent": "综合各智能体结果给出最终叙事",
 };
 
 type AgentState = { status: "idle" | "running" | "done" | "error"; text: string };
@@ -58,7 +64,7 @@ export function AgentPipeline({ report }: Props) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Zap className="w-3.5 h-3.5 text-primary" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Agent Pipeline</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">智能体流水线</span>
         </div>
         {!running && (
           <button
@@ -66,13 +72,13 @@ export function AgentPipeline({ report }: Props) {
             className="flex items-center gap-1.5 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 rounded-sm px-2.5 py-1 text-xs font-semibold transition-colors"
           >
             <Play className="w-3 h-3" />
-            {started ? "Re-run" : "Run Pipeline"}
+            {started ? "重新运行" : "运行流水线"}
           </button>
         )}
         {running && (
           <div className="flex items-center gap-1.5 text-xs text-primary">
             <Loader2 className="w-3 h-3 animate-spin" />
-            Reasoning…
+            推理中…
           </div>
         )}
       </div>
@@ -103,7 +109,7 @@ export function AgentPipeline({ report }: Props) {
                   {state.status === "error" && <span className="w-3 h-3 rounded-full bg-destructive shrink-0 block" />}
                   {state.status === "idle" && <span className="w-3 h-3 rounded-full border border-border shrink-0 block" />}
                   <div>
-                    <span className="text-xs font-semibold">{agent}</span>
+                    <span className="text-xs font-semibold">{AGENT_LABEL[agent] ?? agent}</span>
                     {!hasText && <span className="ml-2 text-[10px] text-muted-foreground">{AGENT_DESC[agent]}</span>}
                   </div>
                 </div>

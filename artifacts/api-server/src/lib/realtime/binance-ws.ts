@@ -4,7 +4,7 @@ import { logger } from "../logger.js";
 import { candleStore, type CandleUpdate } from "./candle-store.js";
 import type { Candle } from "../smc/types.js";
 
-// ── Types ────────────────────────────────────────────────────────────────────────
+// ── 类型 ────────────────────────────────────────────────────────────────────────
 
 interface BinanceKlineEvent {
   e: "kline";
@@ -25,8 +25,8 @@ interface BinanceKlineEvent {
   };
 }
 
-// Binance endpoints — tried in order until one works
-// REST mirrors WS: index 0 = US, index 1 = global
+// Binance 端点 —— 按顺序尝试直到可用
+// REST 与 WS 镜像：index 0 = US，index 1 = 全球站
 const WS_ENDPOINTS = [
   "wss://stream.binance.us:9443/ws",
   "wss://stream.binance.com:9443/ws",
@@ -43,12 +43,12 @@ const TF_TO_BINANCE: Record<string, string> = {
   "1d": "1d", "1w": "1w",
 };
 
-// ── Historical backfill ──────────────────────────────────────────────────────────
+// ── 历史回补 ────────────────────────────────────────────────────────────────────
 
 /**
- * Fetch historical closed klines from Binance REST API.
- * Returns up to `limit` candles sorted oldest→newest, excluding the current
- * forming candle (the one whose time matches the WebSocket's open candle).
+ * 从 Binance REST API 拉取历史已收盘 kline。
+ * 返回最多 `limit` 根 K 线，按从旧到新排序，排除当前正在形成的 K 线
+ * （即时间与 WebSocket 未收盘 K 线一致的那根）。
  */
 async function fetchHistoricalKlines(
   symbol: string,
@@ -58,7 +58,7 @@ async function fetchHistoricalKlines(
   const binanceInterval = TF_TO_BINANCE[timeframe];
   if (!binanceInterval) return [];
 
-  // Try REST endpoints in order (same index strategy as WS)
+  // 按顺序尝试 REST 端点（与 WS 相同的索引策略）
   for (let i = 0; i < REST_ENDPOINTS.length; i++) {
     try {
       const base = REST_ENDPOINTS[i];
@@ -84,8 +84,8 @@ async function fetchHistoricalKlines(
         });
       }
 
-      // Exclude the last candle if it's still forming (closeTime in the future).
-      // Binance REST returns the current forming candle last; we want WS to handle it.
+      // 若最后一根 K 线仍在形成（closeTime 在未来）则排除。
+      // Binance REST 会把当前未收盘 K 线放在最后；我们希望由 WS 来处理它。
       if (candles.length > 0 && lastCloseTime > Date.now()) {
         candles.pop();
       }
@@ -108,11 +108,11 @@ async function fetchHistoricalKlines(
   return [];
 }
 
-/** Simple HTTPS GET returning parsed JSON */
+/** 简单的 HTTPS GET，返回解析后的 JSON */
 function restGet(url: string): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const req = https.get(url, { timeout: 10_000 }, (res) => {
-      // 451 = geo-restricted, try next endpoint
+      // 451 = 地域限制，尝试下一个端点
       if (res.statusCode === 451) {
         reject(new Error("HTTP 451"));
         return;
@@ -133,11 +133,11 @@ function restGet(url: string): Promise<unknown> {
   });
 }
 
-// ── Manager ──────────────────────────────────────────────────────────────────────
+// ── 管理器 ──────────────────────────────────────────────────────────────────────
 
 class BinanceWsManager {
   private ws: WebSocket | null = null;
-  /** All active symbols and their timeframes. Key = uppercase symbol. */
+  /** 所有活跃品种及其周期。Key = 大写品种代码。 */
   private activeSymbols: Map<string, Set<string>> = new Map();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectDelay = 1000;
@@ -146,9 +146,9 @@ class BinanceWsManager {
   private endpointIndex = 0;
 
   /**
-   * Subscribe to real-time kline data for a symbol + timeframes.
-   * Multiple symbols share a single WebSocket connection via combined streams.
-   * Triggers historical backfill on first subscription for a symbol.
+   * 为某个品种 + 周期集合订阅实时 kline 数据。
+   * 多个品种通过组合流共享单个 WebSocket 连接。
+   * 首次订阅某品种时触发历史回补。
    */
   subscribe(symbol: string, timeframes: string[]): void {
     if (this.isShutdown) return;
@@ -157,18 +157,18 @@ class BinanceWsManager {
     const existing = this.activeSymbols.get(sym);
     const isNew = !existing || existing.size === 0;
 
-    // Merge timeframes
+    // 合并周期
     if (!existing) {
       this.activeSymbols.set(sym, new Set(timeframes));
     } else {
       for (const tf of timeframes) existing.add(tf);
     }
 
-    // Reconnect with the expanded stream list
+    // 用扩展后的流列表重新连接
     this.reconnectDelay = 100; // short delay when adding symbols
     this.connect();
 
-    // Backfill historical data for new symbols
+    // 为新品种回补历史数据
     if (isNew) {
       for (const tf of timeframes) {
         fetchHistoricalKlines(sym, tf)
@@ -183,7 +183,7 @@ class BinanceWsManager {
   }
 
   /**
-   * Unsubscribe a symbol (e.g., when last SSE client for that symbol disconnects).
+   * 取消订阅某品种（如该品种的最后一个 SSE 客户端断开时）。
    */
   unsubscribe(symbol: string): void {
     const sym = symbol.toUpperCase();
@@ -192,7 +192,7 @@ class BinanceWsManager {
     if (this.activeSymbols.size === 0) {
       this.disconnect();
     } else {
-      // Reconnect without this symbol's streams
+      // 不带该品种的流重新连接
       this.connect();
     }
   }
@@ -200,7 +200,7 @@ class BinanceWsManager {
   private connect(): void {
     if (this.isShutdown) return;
 
-    // Build combined stream URL for all active symbols
+    // 为所有活跃品种构建组合流 URL
     const streams: string[] = [];
     for (const [symbol, tfs] of this.activeSymbols) {
       for (const tf of tfs) {
@@ -221,7 +221,7 @@ class BinanceWsManager {
 
     logger.info({ url, symbols, streamCount: streams.length }, "Binance WS connecting");
 
-    // Close existing connection
+    // 关闭现有连接
     this.disconnect();
 
     this.ws = new WebSocket(url);
@@ -254,7 +254,7 @@ class BinanceWsManager {
 
         candleStore.applyUpdate(update);
       } catch {
-        // skip malformed messages
+        // 跳过格式错误的消息
       }
     });
 
@@ -290,7 +290,7 @@ class BinanceWsManager {
     });
   }
 
-  /** Graceful shutdown */
+  /** 优雅关闭 */
   shutdown(): void {
     this.isShutdown = true;
     if (this.reconnectTimer) {
@@ -333,7 +333,7 @@ class BinanceWsManager {
   }
 }
 
-// Also remove the old StreamConfig interface and update exports
-// ── Singleton ─────────────────────────────────────────────────────────────────────
+// 同时移除旧的 StreamConfig 接口并更新导出
+// ── 单例 ────────────────────────────────────────────────────────────────────────
 
 export const binanceWs = new BinanceWsManager();

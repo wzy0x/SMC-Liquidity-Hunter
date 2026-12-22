@@ -13,7 +13,7 @@ import {
 import { createInsertSchema } from "drizzle-zod";
 
 // ═══════════════════════════════════════════════════════════
-// Trades Ledger Table
+// 交易台账表
 // ═══════════════════════════════════════════════════════════
 
 export const trades = pgTable(
@@ -21,21 +21,21 @@ export const trades = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
 
-    // Asset identification
+    // 资产标识
     asset_class: varchar("asset_class", { length: 20 }).notNull(), // STOCK | FOREX | CRYPTO
     symbol: varchar("symbol", { length: 20 }).notNull(),
 
-    // Setup identification (multi-dimensional)
+    // 形态标识（多维）
     setup_type: varchar("setup_type", { length: 50 }).notNull(),
     setup_subtype: varchar("setup_subtype", { length: 50 }).notNull(),
 
-    // Entry/exit
+    // 入场/离场
     entry_price: decimal("entry_price", { precision: 20, scale: 8 }).notNull(),
     stop_loss: decimal("stop_loss", { precision: 20, scale: 8 }).notNull(),
     take_profit: decimal("take_profit", { precision: 20, scale: 8 }).notNull(),
     confidence_score: integer("confidence_score").notNull(),
 
-    // Context (jsonb for flexible querying)
+    // 上下文（jsonb，便于灵活查询）
     analysis_context: jsonb("analysis_context").notNull().$type<{
       timeframe_cascade: { macro: string; intermediate: string; execution: string };
       market_regime: string;
@@ -44,14 +44,14 @@ export const trades = pgTable(
       confluence_factors: Record<string, boolean>;
     }>(),
 
-    // Parameters used at signal time
+    // 信号时的参数
     parameter_snapshot: jsonb("parameter_snapshot").notNull().$type<Record<string, any>>(),
 
-    // Execution
+    // 执行
     execution_mode: varchar("execution_mode", { length: 10 }).notNull().default("REVIEW"), // REVIEW | LIVE
     order_id: varchar("order_id", { length: 100 }),
 
-    // Outcome (filled after trade closes)
+    // 结果（交易平仓后填入）
     outcome: jsonb("outcome").$type<{
       actual_entry_price: number;
       actual_exit_price: number;
@@ -63,22 +63,22 @@ export const trades = pgTable(
       closed_at?: string;
     }>(),
 
-    // Rationale
+    // 推理依据
     rationale: jsonb("rationale").$type<{
       structure_confluence: string;
       liquidity_quality: string;
       session_context_reason?: string;
     }>(),
 
-    // Setup quality
+    // 形态质量
     structure_confluence: integer("structure_confluence").default(0),
     liquidity_quality: integer("liquidity_quality").default(0),
     confluence_count: integer("confluence_count").default(0),
 
-    // Risk
+    // 风险
     risk_reward_ratio: decimal("risk_reward_ratio", { precision: 8, scale: 4 }),
 
-    // Timestamps
+    // 时间戳
     signal_timestamp: timestamp("signal_timestamp").notNull().defaultNow(),
     created_at: timestamp("created_at").notNull().defaultNow(),
     closed_at: timestamp("closed_at"),
@@ -108,7 +108,7 @@ export type InsertTrade = typeof trades.$inferInsert;
 export type Trade = typeof trades.$inferSelect;
 
 // ═══════════════════════════════════════════════════════════
-// Performance Matrix Table (pre-computed metrics per dimension combo)
+// 绩效矩阵表（按维度组合预计算的指标）
 // ═══════════════════════════════════════════════════════════
 
 export const performanceMatrix = pgTable(
@@ -116,7 +116,7 @@ export const performanceMatrix = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
 
-    // Dimensions (the combination key)
+    // 维度（组合键）
     asset_class: varchar("asset_class", { length: 20 }).notNull(),
     symbol: varchar("symbol", { length: 20 }).notNull(),
     setup_type: varchar("setup_type", { length: 50 }).notNull(),
@@ -125,7 +125,7 @@ export const performanceMatrix = pgTable(
     market_regime: varchar("market_regime", { length: 50 }).notNull(),
     session_context: varchar("session_context", { length: 50 }).notNull(),
 
-    // Metrics
+    // 指标
     win_rate: decimal("win_rate", { precision: 5, scale: 4 }).notNull(),
     sharpe_ratio: decimal("sharpe_ratio", { precision: 8, scale: 4 }).notNull(),
     profit_factor: decimal("profit_factor", { precision: 8, scale: 4 }).notNull(),
@@ -135,15 +135,15 @@ export const performanceMatrix = pgTable(
     trials: integer("trials").notNull().default(0),
     is_significant: boolean("is_significant").notNull().default(false),
 
-    // Best parameters for this combination
+    // 该组合的最佳参数
     parameters: jsonb("parameters").$type<Record<string, any>>(),
 
-    // Meta
+    // 元信息
     last_calculated: timestamp("last_calculated").notNull().defaultNow(),
     last_optimized: timestamp("last_optimized"),
   },
   (table) => ({
-    // Unique constraint on the dimension combination
+    // 维度组合唯一约束
     idxDimensionUnique: uniqueIndex("idx_perf_matrix_dimensions").on(
       table.asset_class,
       table.symbol,

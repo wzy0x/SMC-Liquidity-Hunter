@@ -1,12 +1,12 @@
 /**
- * Forex WebSocket Manager — Finnhub WS (tick data) + REST polling (candles).
+ * 外汇 WebSocket 管理器 —— Finnhub WS（tick 数据）+ REST 轮询（K 线）。
  *
- * Two modes:
- *   WITH FINNHUB_API_KEY:  Finnhub WS for live price ticks + Finnhub REST for candles.
- *   WITHOUT KEY (fallback): Enhanced Yahoo polling (15s) for all candle data.
+ * 两种模式：
+ *   有 FINNHUB_API_KEY：  Finnhub WS 提供实时价格 tick + Finnhub REST 提供 K 线。
+ *   无密钥（兜底）：       增强的 Yahoo 轮询（15 秒）获取全部 K 线数据。
  *
- * Both paths feed into the shared candleStore, which triggers the analysis-bridge
- * to rebuild SMC reports and push them to browsers via SSE.
+ * 两条路径都汇入共享的 candleStore，由其触发 analysis-bridge 重建 SMC
+ * 报告并通过 SSE 推送到浏览器。
  */
 
 import WebSocket from "ws";
@@ -16,9 +16,9 @@ import { candleStore, type CandleUpdate } from "./candle-store.js";
 import { fetchYahooCandles, fetchYahooDailyCandles } from "../fetchers/yahoo.js";
 import type { Candle } from "../smc/types.js";
 
-// ── Symbol mapping ───────────────────────────────────────────────────────────────
+// ── 品种映射 ────────────────────────────────────────────────────────────────────
 
-/** Yahoo symbol → Finnhub forex symbol. Only major pairs mapped. */
+/** Yahoo 品种 → Finnhub 外汇品种。只映射主要货币对。 */
 const YAHOO_TO_FINNHUB: Record<string, string> = {
   "EURUSD=X": "OANDA:EUR_USD",
   "GBPUSD=X": "OANDA:GBP_USD",
@@ -36,7 +36,7 @@ function toFinnhubSymbol(yahooSymbol: string): string | null {
   return YAHOO_TO_FINNHUB[yahooSymbol.toUpperCase()] ?? null;
 }
 
-// Timeframe → Finnhub resolution & poll interval
+// 周期 → Finnhub resolution 与轮询间隔
 const TF_POLL_CONFIG: Record<string, { resolution: string; intervalMs: number }> = {
   "1m":  { resolution: "1",  intervalMs: 15_000  },
   "5m":  { resolution: "5",  intervalMs: 30_000  },
@@ -49,7 +49,7 @@ const TF_POLL_CONFIG: Record<string, { resolution: string; intervalMs: number }>
 
 const FINNHUB_REST_BASE = "https://finnhub.io/api/v1";
 
-// ── Manager ──────────────────────────────────────────────────────────────────────
+// ── 管理器 ──────────────────────────────────────────────────────────────────────
 
 class ForexWsManager {
   private finnhubWs: WebSocket | null = null;
@@ -69,7 +69,7 @@ class ForexWsManager {
     }
   }
 
-  // ── Public API ────────────────────────────────────────────────────────────────
+  // ── 公开 API ──────────────────────────────────────────────────────────────────
 
   subscribe(yahooSymbol: string, timeframes: string[]): void {
     if (this.isShutdown) return;
@@ -84,22 +84,22 @@ class ForexWsManager {
       for (const tf of timeframes) existing.add(tf);
     }
 
-    // Connect Finnhub WS for live ticks (if API key available and new symbol)
+    // 为实时 tick 连接 Finnhub WS（有 API 密钥且是新品种时）
     if (this.apiKey && isNew) {
       this.connectFinnhubWs();
     }
 
-    // Start polling for candle data
+    // 启动 K 线数据轮询
     for (const tf of timeframes) {
       this.schedulePoll(sym, tf);
     }
 
-    // Backfill historical data immediately
+    // 立即回补历史数据
     if (isNew) {
       this.backfillHistory(sym);
     }
 
-    // Immediate first poll for all TFs
+    // 对所有周期立即做一次首次轮询
     for (const tf of timeframes) {
       this.pollCandles(sym, tf);
     }
@@ -109,7 +109,7 @@ class ForexWsManager {
     const sym = yahooSymbol.toUpperCase();
     this.activeSymbols.delete(sym);
 
-    // Cancel poll timers for this symbol
+    // 取消该品种的轮询定时器
     for (const [key, timer] of this.pollTimers) {
       if (key.startsWith(`${sym}|`)) {
         clearTimeout(timer);
@@ -117,7 +117,7 @@ class ForexWsManager {
       }
     }
 
-    // Update Finnhub WS subscriptions
+    // 更新 Finnhub WS 订阅
     if (this.apiKey) {
       this.connectFinnhubWs();
     }
@@ -137,12 +137,12 @@ class ForexWsManager {
     logger.info("Forex WS manager shut down");
   }
 
-  // ── Finnhub WebSocket (live ticks only) ───────────────────────────────────────
+  // ── Finnhub WebSocket（仅实时 tick） ──────────────────────────────────────────
 
   private connectFinnhubWs(): void {
     if (!this.apiKey) return;
 
-    // Close existing connection
+    // 关闭现有连接
     this.disconnectFinnhub();
 
     const url = `wss://ws.finnhub.io?token=${this.apiKey}`;
@@ -152,7 +152,7 @@ class ForexWsManager {
 
       this.finnhubWs.on("open", () => {
         logger.info({ symbols: [...this.activeSymbols.keys()] }, "Finnhub WS connected");
-        // Subscribe to all active forex symbols
+        // 订阅所有活跃外汇品种
         for (const yahooSym of this.activeSymbols.keys()) {
           const fhSym = toFinnhubSymbol(yahooSym);
           if (fhSym) {
@@ -170,7 +170,7 @@ class ForexWsManager {
             }
           }
         } catch {
-          // skip malformed
+          // 跳过格式错误的消息
         }
       });
 
@@ -208,19 +208,19 @@ class ForexWsManager {
   private handleFinnhubTick(trade: { s?: string; p?: number; t?: number }): void {
     if (!trade.s || trade.p == null || trade.t == null) return;
 
-    // Reverse-map Finnhub symbol → Yahoo symbol
+    // 把 Finnhub 品种反向映射回 Yahoo 品种
     const yahooSym = this.finnhubToYahoo(trade.s);
     if (!yahooSym || !this.activeSymbols.has(yahooSym)) return;
 
     const price = trade.p;
     this.currentPrices.set(yahooSym, price);
 
-    // Update 1m forming candle in candleStore (live price only)
+    // 更新 candleStore 中的 1m 未收盘 K 线（仅实时价格）
     const candleTime = Math.floor(trade.t / 60000) * 60; // round to minute
     const existing = candleStore.getSnapshot(yahooSym, "1m");
 
     if (existing.currentCandle && existing.currentCandle.time === candleTime) {
-      // Update the existing forming candle
+      // 更新已有的未收盘 K 线
       candleStore.applyUpdate({
         symbol: yahooSym,
         timeframe: "1m",
@@ -233,7 +233,7 @@ class ForexWsManager {
         isClosed: false,
       });
     } else {
-      // New minute candle started by the tick
+      // tick 触发了新一分钟的 K 线
       candleStore.applyUpdate({
         symbol: yahooSym,
         timeframe: "1m",
@@ -255,20 +255,20 @@ class ForexWsManager {
     return null;
   }
 
-  // ── REST polling (candle data for all TFs) ────────────────────────────────────
+  // ── REST 轮询（所有周期的 K 线数据） ──────────────────────────────────────────
 
   private schedulePoll(symbol: string, tf: string): void {
     const key = `${symbol}|${tf}`;
     if (this.pollTimers.has(key)) return;
 
     const config = TF_POLL_CONFIG[tf] ?? { resolution: "1", intervalMs: 60_000 };
-    // Use longer intervals when Finnhub REST is active (rate limits)
+    // Finnhub REST 启用时使用更长间隔（受限于速率限制）
     const interval = this.apiKey ? Math.max(config.intervalMs, 60_000) : 15_000;
 
     const doPoll = () => {
       if (this.isShutdown || !this.activeSymbols.has(symbol)) return;
       this.pollCandles(symbol, tf);
-      // Re-schedule
+      // 重新调度
       const next = setTimeout(doPoll, interval);
       this.pollTimers.set(key, next);
     };
@@ -285,14 +285,14 @@ class ForexWsManager {
 
       if (candles.length === 0) return;
 
-      // On first poll, seed all historical data
+      // 首次轮询时灌入全部历史数据
       if (lastKnown === 0) {
         candleStore.seedCandles(symbol, tf, candles);
         this.lastKnownTime.set(key, candles[candles.length - 1].time);
         return;
       }
 
-      // Feed new candles (those after lastKnown) into candleStore
+        // 把新 K 线（lastKnown 之后的）喂给 candleStore
       for (const c of candles) {
         if (c.time > lastKnown) {
           candleStore.applyUpdate({
@@ -321,12 +321,12 @@ class ForexWsManager {
         if (finnhubResult.length > 0) return finnhubResult;
         logger.debug({ symbol, tf }, "Finnhub REST returned no candles, falling back to Yahoo");
       } catch (err) {
-        // Finnhub REST failed (network error, rate limit, premium-only endpoint, etc.) —
-        // fall through to Yahoo which is always available and free
+        // Finnhub REST 失败（网络错误、限流、仅限高级版端点等）——
+        // 回退到始终免费可用的 Yahoo
         logger.debug({ err, symbol, tf }, "Finnhub REST failed, falling back to Yahoo");
       }
     }
-    // No API key, or Finnhub returned empty/errored — use Yahoo REST (always available, free)
+    // 无 API 密钥，或 Finnhub 返回空/出错 —— 使用 Yahoo REST（始终免费可用）
     return fetchYahooCandles(symbol, tf);
   }
 
@@ -381,13 +381,13 @@ class ForexWsManager {
           this.lastKnownTime.set(`${symbol}|${tf}`, candles[candles.length - 1].time);
         }
       } catch {
-        // backfill is best-effort
+        // 回补是尽力而为
       }
     }
   }
 }
 
-// ── HTTPS helper ─────────────────────────────────────────────────────────────────
+// ── HTTPS 辅助函数 ─────────────────────────────────────────────────────────────
 
 function restGet(url: string): Promise<unknown> {
   return new Promise((resolve, reject) => {
@@ -406,6 +406,6 @@ function restGet(url: string): Promise<unknown> {
   });
 }
 
-// ── Singleton ─────────────────────────────────────────────────────────────────────
+// ── 单例 ────────────────────────────────────────────────────────────────────────
 
 export const forexWs = new ForexWsManager();

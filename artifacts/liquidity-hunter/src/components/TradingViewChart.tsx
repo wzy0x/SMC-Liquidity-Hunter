@@ -15,13 +15,13 @@ function log(...args: any[]) {
 }
 
 /**
- * Full-screen TradingView Advanced Chart widget.
+ * 全屏 TradingView Advanced Chart 组件。
  *
- * Known failure modes (all surfaced via status + error UI):
- *  1. tv.js blocked by ad-blocker / firewall / CSP → "error" after script.onerror
- *  2. Container has 0×0 dimensions when script loads → ResizeObserver retries
- *  3. Widget iframe blocked (s.tradingview.com) → 15 s timeout → "error"
- *  4. Symbol unmapped → handled before mount (unsupported message)
+ * 已知失败模式（都会通过状态 + 错误界面反馈）：
+ *  1. tv.js 被广告拦截器 / 防火墙 / CSP 拦截 → script.onerror 后进入 "error"
+ *  2. 脚本加载时容器尺寸为 0×0 → 用 ResizeObserver 重试
+ *  3. 组件 iframe 被拦截（s.tradingview.com）→ 15 秒超时 → "error"
+ *  4. 品种未映射 → 挂载前处理（显示不支持提示）
  */
 export function TradingViewChart({ symbol, onClose }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -35,7 +35,7 @@ export function TradingViewChart({ symbol, onClose }: Props) {
   const tvSymbol = toTradingViewSymbol(symbol);
   const label = tvSymbol ?? symbol;
 
-  // ── widget factory ──────────────────────────────────────────────
+  // ── 组件工厂 ────────────────────────────────────────────────────
   const createWidget = useCallback(
     (el: HTMLDivElement): boolean => {
       const rect = el.getBoundingClientRect();
@@ -99,14 +99,14 @@ export function TradingViewChart({ symbol, onClose }: Props) {
 
         log("→ widget created");
 
-        // Verify the iframe actually appears (s.tradingview.com can be blocked)
+        // 确认 iframe 真的出现了（s.tradingview.com 可能被拦截）
         const iframeCheckId = setTimeout(() => {
           if (!el.isConnected) return;
           const iframe = el.querySelector("iframe");
           if (iframe) {
             log("iframe detected:", iframe.src?.slice(0, 80));
           } else {
-            log("WARNING: no iframe in container 2 s after widget creation");
+            log("警告：组件创建 2 秒后容器内仍未出现 iframe");
           }
         }, 2000);
 
@@ -122,7 +122,7 @@ export function TradingViewChart({ symbol, onClose }: Props) {
     [tvSymbol],
   );
 
-  // ── main effect ─────────────────────────────────────────────────
+  // ── 主 effect ───────────────────────────────────────────────────
   useEffect(() => {
     if (!containerRef.current || !tvSymbol) return;
 
@@ -134,13 +134,13 @@ export function TradingViewChart({ symbol, onClose }: Props) {
 
     log("mount — tvSymbol:", tvSymbol);
 
-    // Clean up any previous widget
+    // 清理之前的任何组件
     if (widgetRef.current) {
       try { widgetRef.current.remove(); } catch {}
       widgetRef.current = null;
     }
 
-    // ── helpers ──
+    // ── 辅助函数 ──
     const tryCreate = () => {
       if (widgetRef.current) return true; // already created
       if (!el.isConnected) return false;
@@ -157,10 +157,10 @@ export function TradingViewChart({ symbol, onClose }: Props) {
       return ok;
     };
 
-    // Active polling via rAF — ResizeObserver only fires on *changes*,
-    // but the container may already be 0×0 when observed and never
-    // change (absolute children inside flex-1 can collapse).  We poll
-    // every frame for up to 2 s after the script arrives.
+    // 通过 rAF 主动轮询 —— ResizeObserver 只在*变化*时触发，
+    // 但被观察时容器可能已经是 0×0 且之后永远不变
+    // （flex-1 里的绝对定位子元素可能塌陷）。脚本到达后
+    // 我们每帧轮询一次，最多持续 2 秒。
     let rafId = 0;
     let pollStart = 0;
     const MAX_POLL_MS = 2000;
@@ -185,11 +185,11 @@ export function TradingViewChart({ symbol, onClose }: Props) {
       if (!tryCreate()) startPolling();
     };
 
-    // ── script loading ──
+    // ── 脚本加载 ──
     const existing = document.getElementById("tv-widget-script") as HTMLScriptElement | null;
 
     if ((window as any).TradingView) {
-      log("TradingView global already present");
+      log("TradingView 全局对象已存在");
       initWhenReady();
     } else if (!existing) {
       log("appending tv.js script tag");
@@ -204,7 +204,7 @@ export function TradingViewChart({ symbol, onClose }: Props) {
       script.onerror = () => {
         log("tv.js onerror — network or blocker");
         setErrorMsg(
-          "Failed to load TradingView library. It may be blocked by an ad blocker, firewall, or network policy.",
+          "加载 TradingView 库失败。可能被广告拦截器、防火墙或网络策略拦截。",
         );
         setStatus("error");
         statusRef.current = "error";
@@ -222,7 +222,7 @@ export function TradingViewChart({ symbol, onClose }: Props) {
       initWhenReady();
     }
 
-    // ── ResizeObserver — keep widget sized to container ──
+    // ── ResizeObserver —— 让组件尺寸跟随容器 ──
     const observer = new ResizeObserver(() => {
       if (!el.isConnected) return;
       const rect = el.getBoundingClientRect();
@@ -232,12 +232,12 @@ export function TradingViewChart({ symbol, onClose }: Props) {
     });
     observer.observe(el);
 
-    // ── timeout guard (iframe blocked by ad-blocker / CSP) ──
+    // ── 超时守卫（iframe 被广告拦截器 / CSP 拦截） ──
     const timeout = setTimeout(() => {
       if (statusRef.current === "loading") {
-        log("TIMEOUT — widget never materialised after 15 s");
+        log("超时 —— 15 秒后组件仍未创建");
         setErrorMsg(
-          "Chart timed out. TradingView iframe may be blocked by an ad blocker, browser privacy setting, or firewall.",
+          "图表加载超时。TradingView iframe 可能被广告拦截器、浏览器隐私设置或防火墙拦截。",
         );
         setStatus("error");
         statusRef.current = "error";
@@ -256,7 +256,7 @@ export function TradingViewChart({ symbol, onClose }: Props) {
     };
   }, [tvSymbol, createWidget]);
 
-  // ── retry ───────────────────────────────────────────────────────
+  // ── 重试 ────────────────────────────────────────────────────────
   const handleRetry = useCallback(() => {
     if (!containerRef.current) return;
     setStatus("loading");
@@ -276,7 +276,7 @@ export function TradingViewChart({ symbol, onClose }: Props) {
     }
   }, [createWidget]);
 
-  // ── render ──────────────────────────────────────────────────────
+  // ── 渲染 ────────────────────────────────────────────────────────
   return (
     <div className="fixed inset-0 z-[60] bg-[#0d0d0d] flex flex-col">
       {/* ── Header ── */}
@@ -289,14 +289,14 @@ export function TradingViewChart({ symbol, onClose }: Props) {
             TradingView
           </span>
           <span className="text-[10px] text-muted-foreground hidden sm:inline">
-            Indicators · Drawing tools · Multi-TF
+            指标 · 画图工具 · 多周期
           </span>
         </div>
 
         <button
           onClick={onClose}
           className="ml-auto p-1.5 hover:bg-[#1f1f1f] rounded-sm transition-colors"
-          title="Close TradingView chart"
+          title="关闭 TradingView 图表"
         >
           <X className="w-4 h-4 text-[#555]" />
         </button>
@@ -314,7 +314,7 @@ export function TradingViewChart({ symbol, onClose }: Props) {
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0d0d0d] z-10">
                 <Loader2 className="w-6 h-6 text-blue-400 animate-spin" />
                 <span className="text-sm text-muted-foreground">
-                  Loading TradingView chart…
+                  正在加载 TradingView 图表…
                 </span>
               </div>
             )}
@@ -324,21 +324,21 @@ export function TradingViewChart({ symbol, onClose }: Props) {
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#0d0d0d] z-10 px-6">
                 <AlertTriangle className="w-8 h-8 text-amber-500" />
                 <p className="text-sm text-muted-foreground text-center max-w-sm leading-relaxed">
-                  {errorMsg || "Failed to load chart."}
+                  {errorMsg || "加载图表失败。"}
                 </p>
                 <button
                   onClick={handleRetry}
                   className="flex items-center gap-2 px-4 py-2 rounded-sm border border-[#2a2a2a] bg-[#181818] text-[#888] hover:text-primary hover:border-primary/50 transition-colors text-xs font-bold uppercase tracking-wider"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  Retry
+                  重试
                 </button>
               </div>
             )}
           </>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center text-muted-foreground text-sm">
-            This symbol is not supported by TradingView.
+            TradingView 不支持该品种。
           </div>
         )}
       </div>

@@ -12,33 +12,33 @@ const NO_BODY_STATUS = new Set([204, 205, 304]);
 const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 
 // ---------------------------------------------------------------------------
-// Module-level configuration
+// 模块级配置
 // ---------------------------------------------------------------------------
 
 let _baseUrl: string | null = null;
 let _authTokenGetter: AuthTokenGetter | null = null;
 
 /**
- * Set a base URL that is prepended to every relative request URL
- * (i.e. paths that start with `/`).
+ * 设置一个基础 URL，会拼接到每个相对请求 URL 前
+ * （即以 `/` 开头的路径）。
  *
- * Useful for Expo bundles that need to call a remote API server.
- * Pass `null` to clear the base URL.
+ * 适用于需要访问远程 API 服务的 Expo 打包场景。
+ * 传 `null` 可清除基础 URL。
  */
 export function setBaseUrl(url: string | null): void {
   _baseUrl = url ? url.replace(/\/+$/, "") : null;
 }
 
 /**
- * Register a getter that supplies a bearer auth token.  Before every fetch
- * the getter is invoked; when it returns a non-null string, an
- * `Authorization: Bearer <token>` header is attached to the request.
+ * 注册一个提供 bearer 认证令牌的 getter。每次 fetch 前
+ * 都会调用该 getter；当它返回非空字符串时，
+ * 请求会带上 `Authorization: Bearer <token>` 请求头。
  *
- * Useful for Expo bundles making token-gated API calls.
- * Pass `null` to clear the getter.
+ * 适用于需要令牌鉴权 API 调用的 Expo 打包场景。
+ * 传 `null` 可清除 getter。
  *
- * NOTE: This function should never be used in web applications where session
- * token cookies are automatically associated with API calls by the browser.
+ * 注意：会话令牌 Cookie 由浏览器自动随 API 调用携带的
+ * Web 应用中，绝不应使用本函数。
  */
 export function setAuthTokenGetter(getter: AuthTokenGetter | null): void {
   _authTokenGetter = getter;
@@ -54,8 +54,8 @@ function resolveMethod(input: RequestInfo | URL, explicitMethod?: string): strin
   return "GET";
 }
 
-// Use loose check for URL — some runtimes (e.g. React Native) polyfill URL
-// differently, so `instanceof URL` can fail.
+// 对 URL 使用宽松判断 —— 某些运行时（如 React Native）对 URL 的 polyfill
+// 行为不同，`instanceof URL` 可能失败。
 function isUrl(input: RequestInfo | URL): input is URL {
   return typeof URL !== "undefined" && input instanceof URL;
 }
@@ -63,7 +63,7 @@ function isUrl(input: RequestInfo | URL): input is URL {
 function applyBaseUrl(input: RequestInfo | URL): RequestInfo | URL {
   if (!_baseUrl) return input;
   const url = resolveUrl(input);
-  // Only prepend to relative paths (starting with /)
+  // 只给相对路径（以 / 开头）拼接前缀
   if (!url.startsWith("/")) return input;
 
   const absolute = `${_baseUrl}${url}`;
@@ -111,12 +111,12 @@ function isTextMediaType(mediaType: string | null): boolean {
   );
 }
 
-// Use strict equality: in browsers, `response.body` is `null` when the
-// response genuinely has no content.  In React Native, `response.body` is
-// always `undefined` because the ReadableStream API is not implemented —
-// even when the response carries a full payload readable via `.text()` or
-// `.json()`.  Loose equality (`== null`) matches both `null` and `undefined`,
-// which causes every React Native response to be treated as empty.
+// 使用严格相等：在浏览器中，当响应确实没有内容时
+// `response.body` 是 `null`。而在 React Native 中，
+// `response.body` 总是 `undefined`，因为未实现 ReadableStream API ——
+// 即使响应带有可通过 `.text()` 或 `.json()` 读取的完整负载。
+// 宽松相等（`== null`）会同时匹配 `null` 和 `undefined`，
+// 导致每个 React Native 响应都被当作空响应。
 function hasNoBody(response: Response, method: string): boolean {
   if (method === "HEAD") return true;
   if (NO_BODY_STATUS.has(response.status)) return true;
@@ -258,7 +258,7 @@ async function parseErrorBody(response: Response, method: string): Promise<unkno
 
   const mediaType = getMediaType(response.headers);
 
-  // Fall back to text when blob() is unavailable (e.g. some React Native builds).
+  // blob() 不可用时回退到文本（如某些 React Native 构建）。
   if (mediaType && !isJsonMediaType(mediaType) && !isTextMediaType(mediaType)) {
     return typeof response.blob === "function" ? response.blob() : response.text();
   }
@@ -349,8 +349,8 @@ export async function customFetch<T = unknown>(
     headers.set("accept", DEFAULT_JSON_ACCEPT);
   }
 
-  // Attach bearer token when an auth getter is configured and no
-  // Authorization header has been explicitly provided.
+  // 配置了 auth getter 且未显式提供 Authorization 头时，
+  // 附加 bearer 令牌。
   if (_authTokenGetter && !headers.has("authorization")) {
     const token = await _authTokenGetter();
     if (token) {

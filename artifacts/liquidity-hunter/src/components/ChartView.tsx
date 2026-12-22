@@ -12,19 +12,19 @@ import type { SmcReport } from "@workspace/api-client-react";
 import { X, ExternalLink } from "lucide-react";
 import { isChartable } from "@/lib/alpaca-url";
 import { TradingViewChart } from "./TradingViewChart";
-import { fmtPrice, priceDecimals, TF_LABEL_MAP, type Market } from "@/lib/smc-display";
+import { biasLabel, fmtPrice, priceDecimals, TF_LABEL_MAP, type Market } from "@/lib/smc-display";
 type CandleSeries = ISeriesApi<SeriesType>;
 
-// ── Session colour config ──────────────────────────────────────────────────────
+// ── 交易时段配色配置 ──────────────────────────────────────────────────────────
 
 const SESSION_CONFIG: Record<
   string,
   { fill: string; label: string; labelColor: string }
 > = {
-  Asian:         { fill: "rgba(100,160,255,0.05)", label: "Asian",       labelColor: "rgba(140,190,255,0.85)" },
-  London:        { fill: "rgba(255,165,80,0.05)",  label: "London",      labelColor: "rgba(255,185,110,0.85)" },
-  "New York AM": { fill: "rgba(100,220,160,0.05)", label: "New York AM", labelColor: "rgba(120,220,160,0.85)" },
-  "New York PM": { fill: "rgba(200,100,220,0.04)", label: "New York PM", labelColor: "rgba(210,130,225,0.85)" },
+  Asian:         { fill: "rgba(100,160,255,0.05)", label: "亚洲",        labelColor: "rgba(140,190,255,0.85)" },
+  London:        { fill: "rgba(255,165,80,0.05)",  label: "伦敦",        labelColor: "rgba(255,185,110,0.85)" },
+  "New York AM": { fill: "rgba(100,220,160,0.05)", label: "纽约上午",    labelColor: "rgba(120,220,160,0.85)" },
+  "New York PM": { fill: "rgba(200,100,220,0.04)", label: "纽约下午",    labelColor: "rgba(210,130,225,0.85)" },
 };
 
 function getSessionName(unixSec: number): string | null {
@@ -48,10 +48,10 @@ function buildSessionBlocks(candles: SmcReport["candles"]) {
   return blocks;
 }
 
-// ── Price format ───────────────────────────────────────────────────────────────
-// (fmtPrice and priceDecimals imported from @/lib/smc-display)
+// ── 价格格式化 ────────────────────────────────────────────────────────────────
+// （fmtPrice 和 priceDecimals 从 @/lib/smc-display 导入）
 
-// ── Overlay canvas drawing ─────────────────────────────────────────────────────
+// ── 叠加画布绘制 ─────────────────────────────────────────────────────────────
 
 function drawOverlay(
   canvas: HTMLCanvasElement,
@@ -75,7 +75,7 @@ function drawOverlay(
   const xOf = (t: number): number | null => ts.timeToCoordinate(t as never);
   const yOf = (p: number): number | null => series.priceToCoordinate(p);
 
-  // ── Session bands ────────────────────────────────────────────────────────────
+  // ── 交易时段色带 ────────────────────────────────────────────────────────────
   const sessions = buildSessionBlocks(rep.candles);
   let lastLabel: string | null = null;
   for (const s of sessions) {
@@ -97,7 +97,7 @@ function drawOverlay(
     }
   }
 
-  // ── PD Array zone band ────────────────────────────────────────────────────────
+  // ── PD 阵列区域色带 ───────────────────────────────────────────────────────
   const { dealingRange, equilibrium: eq, currentBias } = rep.pdArray;
   if (dealingRange?.high && dealingRange?.low && eq != null) {
     const yDRH = yOf(dealingRange.high);
@@ -109,7 +109,7 @@ function drawOverlay(
       const discountTop = Math.min(yDRL, yEQ);
       const discountH   = Math.abs(yDRL - yEQ);
 
-      // Premium zone (above EQ — red tint)
+      // 溢价区（EQ 上方 —— 红色调）
       ctx.fillStyle = "rgba(239,83,80,0.06)";
       ctx.fillRect(0, premiumTop, W, premiumH);
       ctx.strokeStyle = "rgba(239,83,80,0.18)";
@@ -117,26 +117,26 @@ function drawOverlay(
       ctx.setLineDash([2, 6]);
       ctx.strokeRect(0, premiumTop, W, premiumH);
 
-      // Discount zone (below EQ — green tint)
+      // 折价区（EQ 下方 —— 绿色调）
       ctx.fillStyle = "rgba(38,166,154,0.06)";
       ctx.fillRect(0, discountTop, W, discountH);
       ctx.strokeStyle = "rgba(38,166,154,0.18)";
       ctx.strokeRect(0, discountTop, W, discountH);
       ctx.setLineDash([]);
 
-      // Labels
+      // 标签
       const decs = priceDecimals(dealingRange.high, market);
       ctx.font = "8.5px 'JetBrains Mono', monospace";
-      // Premium label
+      // 溢价标签
       ctx.fillStyle = "rgba(239,83,80,0.55)";
       ctx.fillText(`Premium (${currentBias === "premium" ? "← " : ""}${dealingRange.high.toFixed(decs)})`, 4, premiumTop + 12);
-      // Discount label
+      // 折价标签
       ctx.fillStyle = "rgba(38,166,154,0.55)";
       ctx.fillText(`Discount (${dealingRange.low.toFixed(decs)}${currentBias === "discount" ? " →" : ""})`, 4, discountTop + discountH - 4);
     }
   }
 
-  // ── FVG rectangles ───────────────────────────────────────────────────────────
+  // ── FVG 矩形 ────────────────────────────────────────────────────────────────
   for (const fvg of rep.fvg.filter(g => g.fillFraction < 0.5)) {
     const x1 = xOf(fvg.time);
     if (x1 === null) continue;
@@ -165,7 +165,7 @@ function drawOverlay(
     }
   }
 
-  // ── Order Block rectangles ───────────────────────────────────────────────────
+  // ── 订单块矩形 ──────────────────────────────────────────────────────────────
   for (const ob of rep.orderBlocks.filter(o => o.valid && !o.isMitigated)) {
     const x1 = xOf(ob.time);
     if (x1 === null) continue;
@@ -184,7 +184,7 @@ function drawOverlay(
     ctx.setLineDash([]);
     ctx.strokeRect(x1, top, W - x1, boxH);
 
-    // KZO proximal dotted line
+    // KZO 近端虚线
     const yProx = yOf(ob.proximal);
     if (yProx !== null) {
       ctx.strokeStyle = isBull ? "rgba(38,166,154,0.85)" : "rgba(239,83,80,0.85)";
@@ -203,7 +203,7 @@ function drawOverlay(
       ctx.fillText(label, W - tw - 4, yProx - 2.5);
     }
 
-    // "OB" label + confidence
+    // "OB" 标签 + 置信度
     if (boxH > 12) {
       ctx.fillStyle = isBull ? "rgba(38,166,154,0.95)" : "rgba(239,83,80,0.95)";
       ctx.font = "bold 10px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
@@ -218,7 +218,7 @@ function drawOverlay(
     }
   }
 
-  // ── BOS/CHoCH horizontal dashed lines ────────────────────────────────────────
+  // ── BOS/CHoCH 水平虚线 ──────────────────────────────────────────────────────
   for (const b of rep.structure.breaks.slice(-8)) {
     const xB = xOf(b.time);
     if (xB === null) continue;
@@ -241,11 +241,11 @@ function drawOverlay(
     }
   }
 
-  // ── SMT divergence marker ──────────────────────────────────────────────────
+  // ── SMT 背离标记 ──────────────────────────────────────────────────────────
   if (rep.smt?.detected && rep.smt.time) {
     const xS = xOf(rep.smt.time);
     if (xS !== null && xS >= 0 && xS <= W) {
-      // Vertical dashed line at divergence time
+      // 在背离时间处绘制垂直虚线
       ctx.strokeStyle = "rgba(168,85,247,0.5)";
       ctx.lineWidth = 1.0;
       ctx.setLineDash([5, 3]);
@@ -255,16 +255,16 @@ function drawOverlay(
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Label with pair info
+      // 带品种对信息的标签
       const pSym = rep.smt.primarySymbol ?? "?";
       const cSym = rep.smt.correlatedSymbol ?? "?";
-      const smtType = rep.smt.type === "bullish_smt" ? "Bull SMT" : "Bear SMT";
+      const smtType = rep.smt.type === "bullish_smt" ? "看涨 SMT" : "看跌 SMT";
       const confPct = Math.round((rep.smt.confidence ?? 0) * 100);
       const label = `${smtType}: ${pSym}/${cSym} (${confPct}%)`;
       ctx.fillStyle = "rgba(168,85,247,0.85)";
       ctx.font = "bold 9px 'JetBrains Mono', monospace";
       const tw = ctx.measureText(label).width;
-      // Position near top, avoid clipping off right edge
+      // 位置靠顶部，避免在右边缘被裁切
       const lx = Math.min(xS + 6, W - tw - 4);
       ctx.fillText(label, lx, 16);
     }
@@ -273,7 +273,7 @@ function drawOverlay(
   ctx.restore();
 }
 
-// ── ChartView component ────────────────────────────────────────────────────────
+// ── ChartView 组件 ────────────────────────────────────────────────────────────
 
 export interface CandleData {
   time: number;
@@ -289,7 +289,7 @@ interface Props {
   market: Market;
   initialTf?: string;
   onClose: () => void;
-  /** Per-timeframe live candles from the real-time stream */
+  /** 来自实时流的各周期实时 K 线 */
   liveCandles?: Record<string, CandleData[]>;
 }
 
@@ -308,8 +308,8 @@ export function ChartView({ reports, market, initialTf, onClose, liveCandles }: 
   const activeReport = reports.find(r => r.tf === activeTf)?.report ?? null;
   reportRef.current = activeReport;
 
-  // ── Live candle update ──────────────────────────────────────────────────────
-  // When live candles arrive for the active timeframe, update the last data point
+  // ── 实时 K 线更新 ──────────────────────────────────────────────────────────
+  // 当前周期的实时 K 线到达时，更新最后一个数据点
   useEffect(() => {
     if (!liveCandles || !seriesRef.current) return;
     const tfCandles = liveCandles[activeTf];
@@ -325,11 +325,11 @@ export function ChartView({ reports, market, initialTf, onClose, liveCandles }: 
         close: latest.close,
       });
     } catch {
-      // If update fails (e.g., time not found), use setData to merge
+      // 若更新失败（如找不到对应时间），用 setData 合并
       try {
         const existingData = (seriesRef.current as unknown as { dataByTime?: Map<number, unknown> })?.dataByTime;
         if (!existingData?.has(latest.time)) {
-          // Append new candle
+          // 追加新 K 线
           const allData = [
             ...(activeReport?.candles ?? []).map(c => ({
               time: c.time as never,
@@ -360,7 +360,7 @@ export function ChartView({ reports, market, initialTf, onClose, liveCandles }: 
           seriesRef.current.setData(allData.sort((a, b) => (a.time as number) - (b.time as number)));
         }
       } catch {
-        // Silently ignore — chart may not be ready
+        // 静默忽略 —— 图表可能尚未就绪
       }
     }
   }, [liveCandles, activeTf, activeReport]);
@@ -386,7 +386,7 @@ export function ChartView({ reports, market, initialTf, onClose, liveCandles }: 
     canvas.style.width  = `${W}px`;
     canvas.style.height = `${H}px`;
 
-    // ── Create chart ────────────────────────────────────────────────────────
+    // ── 创建图表 ────────────────────────────────────────────────────────────
     const chart = createChart(container, {
       width:  W,
       height: H,
@@ -417,7 +417,7 @@ export function ChartView({ reports, market, initialTf, onClose, liveCandles }: 
 
     chartRef.current = chart;
 
-    // ── Candlestick series (v5 API) ─────────────────────────────────────────
+    // ── K 线序列（v5 API） ─────────────────────────────────────────────────
     const series = chart.addSeries(CandlestickSeries, {
       upColor:       "#26a69a",
       downColor:     "#ef5350",
@@ -427,14 +427,14 @@ export function ChartView({ reports, market, initialTf, onClose, liveCandles }: 
     });
     seriesRef.current = series;
 
-    // Candle data
+    // K 线数据
     series.setData(
       [...rep.candles]
         .sort((a, b) => a.time - b.time)
         .map(c => ({ time: c.time as never, open: c.open, high: c.high, low: c.low, close: c.close })),
     );
 
-    // ── Price lines ─────────────────────────────────────────────────────────
+    // ── 价格线 ──────────────────────────────────────────────────────────────
     const bslPools = rep.liquidity.pools
       .filter(p => p.type === "BSL" && !p.wasSwept && p.price > rep.currentPrice)
       .sort((a, b) => a.price - b.price);
@@ -474,7 +474,7 @@ export function ChartView({ reports, market, initialTf, onClose, liveCandles }: 
       title: "EQ",
     });
 
-    // ── Markers (v5 API: createSeriesMarkers) ───────────────────────────────
+    // ── 标记（v5 API：createSeriesMarkers） ─────────────────────────────────
     const pivotMarkers = rep.structure.pivots
       .filter(p => p.confirmed)
       .slice(-10)
@@ -512,14 +512,14 @@ export function ChartView({ reports, market, initialTf, onClose, liveCandles }: 
     const allMarkers = [...pivotMarkers, ...breakMarkers]
       .sort((a, b) => (a.time as number) - (b.time as number));
 
-    // v5: use createSeriesMarkers() instead of series.setMarkers()
+    // v5：用 createSeriesMarkers() 替代 series.setMarkers()
     createSeriesMarkers(series, allMarkers);
 
-    // ── Subscribe to redraw canvas on scroll/zoom ────────────────────────────
+    // ── 订阅滚动/缩放事件以重绘画布 ──────────────────────────────────────────
     chart.timeScale().subscribeVisibleTimeRangeChange(() => redraw());
     setTimeout(redraw, 80);
 
-    // ── Resize observer ─────────────────────────────────────────────────────
+    // ── ResizeObserver ──────────────────────────────────────────────────────
     const ro = new ResizeObserver(entries => {
       for (const e of entries) {
         const { width, height } = e.contentRect;
@@ -545,14 +545,14 @@ export function ChartView({ reports, market, initialTf, onClose, liveCandles }: 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeReport, market, redraw]);
 
-  // ── Render ─────────────────────────────────────────────────────────────────
+  // ── 渲染 ────────────────────────────────────────────────────────────────────
 
   if (!activeReport) {
     return (
       <div className="fixed inset-0 z-50 bg-background flex items-center justify-center">
         <div className="text-center space-y-2">
-          <p className="text-muted-foreground text-sm">No data for {activeTf}</p>
-          <button onClick={onClose} className="text-xs text-primary underline">Close</button>
+          <p className="text-muted-foreground text-sm">{activeTf} 暂无数据</p>
+          <button onClick={onClose} className="text-xs text-primary underline">关闭</button>
         </div>
       </div>
     );
@@ -572,7 +572,7 @@ export function ChartView({ reports, market, initialTf, onClose, liveCandles }: 
         <div className="flex items-center gap-2">
           <span className="text-sm font-bold text-foreground">{activeReport.symbol}</span>
           <span className={`text-[10px] px-1.5 py-0.5 rounded-sm font-bold uppercase border ${biasColor}`}>
-            {bias}
+            {biasLabel(bias)}
           </span>
           <span className="text-xs font-mono text-muted-foreground">
             {fmtPrice(activeReport.currentPrice, market)}
@@ -611,11 +611,11 @@ export function ChartView({ reports, market, initialTf, onClose, liveCandles }: 
         {isChartable(activeReport.symbol) && (
           <button
             onClick={() => setShowTvChart(true)}
-            title="Open professional TradingView chart with indicators and drawing tools"
+            title="打开 TradingView 专业图表（含指标与画图工具）"
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-[#2a2a2a] bg-[#181818] text-[#888] hover:text-primary hover:border-primary/50 transition-colors text-[10px] font-bold uppercase tracking-wider ml-auto"
           >
             <ExternalLink className="w-3 h-3" />
-            <span className="hidden sm:inline">Pro Chart</span>
+            <span className="hidden sm:inline">专业图表</span>
           </button>
         )}
 
@@ -627,11 +627,11 @@ export function ChartView({ reports, market, initialTf, onClose, liveCandles }: 
       {/* ── Legend ─────────────────────────────────────────────────────────── */}
       <div className="flex items-center gap-4 px-4 py-1.5 border-b border-[#191919] bg-[#0f0f0f] shrink-0 overflow-x-auto">
         {[
-          { color: "rgba(38,166,154,0.35)", stroke: "rgba(38,166,154,0.65)", label: "Bull OB" },
-          { color: "rgba(239,83,80,0.35)",  stroke: "rgba(239,83,80,0.65)",  label: "Bear OB" },
+          { color: "rgba(38,166,154,0.35)", stroke: "rgba(38,166,154,0.65)", label: "看涨 OB" },
+          { color: "rgba(239,83,80,0.35)",  stroke: "rgba(239,83,80,0.65)",  label: "看跌 OB" },
           { color: "rgba(66,153,225,0.15)", stroke: "rgba(66,153,225,0.45)", label: "FVG" },
-          { color: "rgba(239,83,80,0.06)",  stroke: "rgba(239,83,80,0.18)",  label: "Premium" },
-          { color: "rgba(38,166,154,0.06)", stroke: "rgba(38,166,154,0.18)", label: "Discount" },
+          { color: "rgba(239,83,80,0.06)",  stroke: "rgba(239,83,80,0.18)",  label: "溢价" },
+          { color: "rgba(38,166,154,0.06)", stroke: "rgba(38,166,154,0.18)", label: "折价" },
         ].map(({ color, stroke, label }) => (
           <div key={label} className="flex items-center gap-1.5 shrink-0">
             <div className="w-3 h-3 rounded-sm" style={{ background: color, border: `1px solid ${stroke}` }} />

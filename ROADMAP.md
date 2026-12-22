@@ -1,120 +1,89 @@
-# Roadmap — Post-Hackathon Cost & Scale
+# 路线图 — 黑客松后的成本与扩展
 
-> **Status context (July 2026):** The MI300X deployment has been **run
-> end-to-end on real AMD Developer Cloud hardware** — Gemma 4 26B inference
-> via vLLM on the MI300X GPU (`LLM_PROVIDER=amd`,
-> `LLM_BASE_URL=http://vllm:8000/v1`) is validated, the agent pipeline and
-> MCP tool-calling all confirmed working, and the external LLM bill is
-> **zero**. Response compression is shipped (gzip on all JSON endpoints,
-> SSE excluded). This document covers the remaining levers,
-> prioritized by ROI and effort. It is deliberately honest about what is
-> measured vs. estimated, and explicit about what we are choosing *not* to do.
+> **状态背景（2026 年 7 月）：** MI300X 部署已在**真实的 AMD Developer Cloud 硬件上端到端跑通** ——
+> 通过 MI300X GPU 上的 vLLM 运行 Gemma 4 26B 推理（`LLM_PROVIDER=amd`、
+> `LLM_BASE_URL=http://vllm:8000/v1`）已验证，智能体流水线和
+> MCP 工具调用全部确认可用，外部大模型账单为**零**。
+> 响应压缩已上线（所有 JSON 端点启用 gzip，SSE 除外）。
+> 本文覆盖剩余的优化杠杆，按 ROI 与工作量排序。
+> 文中刻意如实区分"已测量"与"估算"，并明确说明我们选择*不*做什么。
 
 ---
 
-## Already shipped (baseline)
+## 已交付（基线）
 
-| Area | State | Where |
-|------|-------|-------|
-| LLM inference | Self-hosted vLLM on MI300X — deployed & validated on real AMD Developer Cloud hardware; no external API spend | `deploy/amd-developer-cloud/docker-compose.yml` (`vllm` service), `artifacts/api-server/src/lib/llm/provider.ts` |
-| Model warm-start | Gemma 4 weights persisted across restarts via `vllm-cache` + `hf-cache` volumes | `docker-compose.yml` |
-| Response compression | gzip on all JSON responses ≥1 KB; SSE filtered out to preserve token streaming | `artifacts/api-server/src/app.ts` |
-| Healthchecks | All four containers (frontend, api, db, vllm) report healthy | `Dockerfile`, `docker-compose.yml` |
-
----
-
-## Priority 1 — Analytics tier → DuckDB (read-heavy queries)
-
-**Problem.** Every analytics query — win rate by symbol, the performance
-matrix, setup ranking — hits PostgreSQL. These are read-heavy, idempotent,
-and scan large slices of the `trades` table. Postgres is optimized for
-row-at-a-time OLTP, not columnar scans.
-
-**Proposal.** Hybrid storage:
-- **PostgreSQL stays canonical** for live trading state: orders, positions,
-  account, and the append-mostly `trades` ledger. Small table, ACID matters.
-- **DuckDB holds the analytics mirror**: backtest result sets and the
-  performance matrix, imported via Arrow. In-process, columnar, ~10× faster
-  for "win rate by symbol × setup subtype" style aggregations.
-- Access both through the existing Drizzle layer via an adapter pattern, so
-  callers don't care which store backs a given query.
-
-**Effort:** ~2–3 hours. Add a DuckDB driver alongside Postgres; one Arrow
-import path for backtest results.
-
-**Expected win:** Analytics queries stop contending with live-trade writes on
-Postgres, and Postgres can run on a smaller instance class. Magnitude is
-**estimated, not measured** — instrument before committing to an instance
-downgrade.
-
-**Non-goal:** Do not migrate the trade ledger itself to DuckDB. It is the
-canonical state of record and needs ACID.
+| 领域 | 状态 | 位置 |
+|---|---|---|
+| 大模型推理 | MI300X 上自托管 vLLM —— 已在真实 AMD Developer Cloud 硬件上部署并验证；无外部 API 支出 | `deploy/amd-developer-cloud/docker-compose.yml`（`vllm` 服务）、`artifacts/api-server/src/lib/llm/provider.ts` |
+| 模型热启动 | Gemma 4 权重通过 `vllm-cache` + `hf-cache` 卷在重启后保留 | `docker-compose.yml` |
+| 响应压缩 | 所有 ≥1 KB 的 JSON 响应启用 gzip；SSE 过滤掉以保持 token 流式 | `artifacts/api-server/src/app.ts` |
+| 健康检查 | 四个容器（frontend、api、db、vllm）全部报告健康 | `Dockerfile`、`docker-compose.yml` |
 
 ---
 
-## Priority 2 — Async backtest queue
+## 优先级 1 —— 分析层迁移到 DuckDB（读多写少的查询）
 
-**Problem.** Backtests run synchronously inside the request handler today.
-One user kicking off a multi-asset, multi-timeframe backtest blocks a server
-thread and spikes compute; ten concurrent users spike it tenfold.
+**问题。** 每个分析查询 —— 按品种的胜率、绩效矩阵、形态排行 —— 都打到 PostgreSQL。这些查询读多、幂等，且扫描 `trades` 表的大片数据。Postgres 针对逐行 OLTP 优化，而非列式扫描。
 
-**Proposal.** Postgres-backed job queue (BullMQ) with a worker pool:
-- Request enqueues a backtest job, returns a job id immediately.
-- Workers run jobs, ideally batched off-peak, and cache results.
-- UI shows a `queued → running → results ready` state.
+**方案。** 混合存储：
+- **PostgreSQL 保持权威**：实盘交易状态 —— 订单、持仓、账户，以及以追加为主的 `trades` 台账。表小，ACID 重要。
+- **DuckDB 持有分析镜像**：回测结果集和绩效矩阵，通过 Arrow 导入。进程内、列式，对"按 品种 × 形态子类 统计胜率"这类聚合快约 10 倍。
+- 通过适配器模式经由现有 Drizzle 层访问两者，调用方无需关心某个查询由哪个存储支撑。
 
-**Effort:** ~4 hours (worker, queue schema, UI state, result caching).
+**工作量：** 约 2–3 小时。在 Postgres 旁加一个 DuckDB 驱动；一条用于回测结果的 Arrow 导入路径。
 
-**Trade-off:** 2–4 min latency for backtest results. Acceptable for analysis
-workloads; would not be acceptable for live signal generation, which stays
-synchronous.
+**预期收益：** 分析查询不再与实盘交易写入争抢 Postgres，Postgres 可以跑在更小的实例规格上。幅度是**估算而非实测** —— 在决定降配前先埋点测量。
 
-**Expected win:** Flattens compute spikes — instead of N concurrent
-backtests at peak, 1–2 draining async. This is the main multi-user scaling
-lever.
+**非目标：** 不要把交易台账本身迁到 DuckDB。它是权威记录状态，需要 ACID。
 
 ---
 
-## Priority 3 — Measure, then decide on instance sizing
+## 优先级 2 —— 异步回测队列
 
-**Problem.** Right now there are no concrete cost numbers — the project runs
-on AMD Developer Cloud GPU credits with self-hosted Postgres in a container.
-There is no AWS RDS `db.m5.large` to downgrade, and no Fireworks line item to
-cut. Optimization targets should follow measurement, not precede it.
+**问题。** 目前回测在请求处理器内同步执行。一个用户发起多资产、多周期回测就会阻塞服务线程并激增算力；十个并发用户就翻十倍。
 
-**Proposal.** Before any instance/right-sizing change:
-1. Instrument actual egress volume per endpoint (the compression win's real
-   value is knowable, not guessed).
-2. Record peak concurrent backtest depth and queue wait.
-3. Measure Postgres query latency split by OLTP vs. analytics path.
+**方案。** 基于 Postgres 的任务队列（BullMQ）+ 工作进程池：
+- 请求把回测任务入队，立即返回任务 id。
+- 工作进程执行任务（最好在非高峰批量运行）并缓存结果。
+- 界面显示 `排队中 → 运行中 → 结果就绪` 状态。
 
-Only then evaluate whether Priority 1's DuckDB split justifies a smaller
-Postgres instance. **Do not quote percentage savings until they are
-measured against this deployment.**
+**工作量：** 约 4 小时（工作进程、队列模式、界面状态、结果缓存）。
+
+**权衡：** 回测结果有 2–4 分钟延迟。对分析类工作负载可接受；对实时信号生成不可接受，后者保持同步。
+
+**预期收益：** 削平算力尖峰 —— 峰值时不再是 N 个并发回测，而是 1–2 个异步消化。这是多用户扩展的主要杠杆。
 
 ---
 
-## Explicitly deferred (and why)
+## 优先级 3 —— 先测量，再决定实例规格
 
-| Idea | Verdict | Reason |
+**问题。** 目前没有具体成本数字 —— 项目跑在 AMD Developer Cloud GPU 额度上，Postgres 自托管在容器里。没有 AWS RDS `db.m5.large` 可以降配，也没有 Fireworks 账单可以砍。优化目标应该来自测量，而不是先于测量。
+
+**方案。** 在做任何实例/规格调整之前：
+1. 埋点统计每个端点的实际出站流量（压缩带来的真实收益是可测量而非拍脑袋的）。
+2. 记录峰值并发回测深度和队列等待时间。
+3. 分别测量 OLTP 路径与分析路径的 Postgres 查询延迟。
+
+之后才评估优先级 1 的 DuckDB 拆分是否值得换更小的 Postgres 实例。**在对本部署完成实测之前，不要引用任何百分比节省数字。**
+
+---
+
+## 明确暂缓（及原因）
+
+| 想法 | 结论 | 原因 |
 |------|---------|--------|
-| **Bun runtime** | Defer | The API is a long-running Express server (`node --enable-source-maps ./dist/index.mjs`). Bun's startup advantage is irrelevant to a persistent server, so the claimed compute saving does not follow. Would re-test only if we move to per-request serverless invocation. |
-| **Swap React/Vite for a lighter framework** | Defer | Vite's bundle is already lean; DOM churn from the dashboard is not a cost driver. Not worth the rewrite risk. |
-| **Parquet on the wire for backtests** | Reject | No HTTP endpoint serves a large backtest payload today (`BacktestRunner` writes to the ledger, not to the client). Solves a problem that doesn't exist. Browser-side Parquet is also a poor fit — Apache Arrow JS would be the real tool, and the complexity isn't justified. Compression (shipped) already covers the wire-size win. |
-| **Drop the MCP tool-calling layer** | Reject | The tool-calling architecture is clean and is what makes the multi-provider LLM strategy possible. Migrating away would break that. |
-| **Over-quantize Gemma 4 (4-bit)** | Defer | 4-bit works but adds ~30% latency. 8-bit is the sweet spot if memory pressure forces a step down; no reason to take the latency hit while the MI300X has headroom. |
+| **Bun 运行时** | 暂缓 | API 是长期运行的 Express 服务（`node --enable-source-maps ./dist/index.mjs`）。Bun 的启动优势对常驻服务毫无意义，所谓算力节省并不成立。只有迁到按请求触发的 serverless 时才值得重测 |
+| **把 React/Vite 换成更轻的框架** | 暂缓 | Vite 的包体已经很精简；仪表盘的 DOM 变动不是成本驱动因素。不值得承担重写风险 |
+| **回测走线上 Parquet** | 拒绝 | 目前没有任何 HTTP 端点返回大体量回测负载（`BacktestRunner` 写台账而非回传客户端）。解决的是不存在的问题。浏览器端 Parquet 也不合适 —— Apache Arrow JS 才是真正的工具，复杂度不值得。已上线的压缩已经覆盖了传输体积的收益 |
+| **去掉 MCP 工具调用层** | 拒绝 | 工具调用架构干净，且是多提供商大模型策略得以成立的关键。迁走会破坏这一点 |
+| **对 Gemma 4 过度量化（4-bit）** | 暂缓 | 4-bit 可用但延迟增加约 30%。如果显存压力迫使降级，8-bit 是甜点；MI300X 还有余量时没有理由吃这个延迟 |
 
 ---
 
-## Sequencing
+## 推进顺序
 
-1. **Measure** (Priority 3 instrumentation) — cheap, unblocks honest decisions.
-2. **DuckDB analytics split** (Priority 1) — the highest-leverage architectural
-   change, but validate with the measurements first.
-3. **Async backtest queue** (Priority 2) — ship when multi-user load is real,
-   not before; the added latency is only worth it under contention.
+1. **测量**（优先级 3 的埋点）—— 成本低，让后续决策建立在事实上。
+2. **DuckDB 分析拆分**（优先级 1）—— 杠杆最高的架构改动，但先用测量结果验证。
+3. **异步回测队列**（优先级 2）—— 等真实出现多用户负载再上；只有存在竞争时延迟才值得。
 
-Everything above is post-hackathon. The hackathon submission already reflects
-the two immediate wins that mattered: local-inference readiness (self-hosted
-vLLM on the MI300X, validated on real AMD Developer Cloud hardware) and
-compressed responses.
+以上都是黑客松之后的事。黑客松提交已经体现了当下最重要的两个收益：本地推理就绪（MI300X 上自托管 vLLM，已在真实 AMD Developer Cloud 硬件验证）和响应压缩。

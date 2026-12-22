@@ -12,15 +12,15 @@ logger = logging.getLogger(__name__)
 def convert_claude_to_openai(
     claude_request: ClaudeMessagesRequest, model_manager
 ) -> Dict[str, Any]:
-    """Convert Claude API request format to OpenAI format."""
+    """把 Claude API 请求格式转换为 OpenAI 格式。"""
 
-    # Map model
+    # 映射模型
     openai_model = model_manager.map_claude_model_to_openai(claude_request.model)
 
-    # Convert messages
+    # 转换消息
     openai_messages = []
 
-    # Add system message if present
+    # 若存在系统消息则加入
     if claude_request.system:
         system_text = ""
         if isinstance(claude_request.system, str):
@@ -42,7 +42,7 @@ def convert_claude_to_openai(
                 {"role": Constants.ROLE_SYSTEM, "content": system_text.strip()}
             )
 
-    # Process Claude messages
+    # 处理 Claude 消息
     i = 0
     while i < len(claude_request.messages):
         msg = claude_request.messages[i]
@@ -54,7 +54,7 @@ def convert_claude_to_openai(
             openai_message = convert_claude_assistant_message(msg)
             openai_messages.append(openai_message)
 
-            # Check if next message contains tool results
+            # 检查下一条消息是否包含工具结果
             if i + 1 < len(claude_request.messages):
                 next_msg = claude_request.messages[i + 1]
                 if (
@@ -66,14 +66,14 @@ def convert_claude_to_openai(
                         if hasattr(block, "type")
                     )
                 ):
-                    # Process tool results
+                    # 处理工具结果
                     i += 1  # Skip to tool result message
                     tool_results = convert_claude_tool_results(next_msg)
                     openai_messages.extend(tool_results)
 
         i += 1
 
-    # Build OpenAI request
+    # 构建 OpenAI 请求
     openai_request = {
         "model": openai_model,
         "messages": openai_messages,
@@ -87,13 +87,13 @@ def convert_claude_to_openai(
     logger.debug(
         f"Converted Claude request to OpenAI format: {json.dumps(openai_request, indent=2, ensure_ascii=False)}"
     )
-    # Add optional parameters
+    # 添加可选参数
     if claude_request.stop_sequences:
         openai_request["stop"] = claude_request.stop_sequences
     if claude_request.top_p is not None:
         openai_request["top_p"] = claude_request.top_p
 
-    # Convert tools
+    # 转换工具
     if claude_request.tools:
         openai_tools = []
         for tool in claude_request.tools:
@@ -111,7 +111,7 @@ def convert_claude_to_openai(
         if openai_tools:
             openai_request["tools"] = openai_tools
 
-    # Convert tool choice
+    # 转换工具选择
     if claude_request.tool_choice:
         choice_type = claude_request.tool_choice.get("type")
         if choice_type == "auto":
@@ -130,20 +130,20 @@ def convert_claude_to_openai(
 
 
 def convert_claude_user_message(msg: ClaudeMessage) -> Dict[str, Any]:
-    """Convert Claude user message to OpenAI format."""
+    """把 Claude 用户消息转换为 OpenAI 格式。"""
     if msg.content is None:
         return {"role": Constants.ROLE_USER, "content": ""}
     
     if isinstance(msg.content, str):
         return {"role": Constants.ROLE_USER, "content": msg.content}
 
-    # Handle multimodal content
+    # 处理多模态内容
     openai_content = []
     for block in msg.content:
         if block.type == Constants.CONTENT_TEXT:
             openai_content.append({"type": "text", "text": block.text})
         elif block.type == Constants.CONTENT_IMAGE:
-            # Convert Claude image format to OpenAI format
+            # 把 Claude 图片格式转换为 OpenAI 格式
             if (
                 isinstance(block.source, dict)
                 and block.source.get("type") == "base64"
@@ -166,7 +166,7 @@ def convert_claude_user_message(msg: ClaudeMessage) -> Dict[str, Any]:
 
 
 def convert_claude_assistant_message(msg: ClaudeMessage) -> Dict[str, Any]:
-    """Convert Claude assistant message to OpenAI format."""
+    """把 Claude 助手消息转换为 OpenAI 格式。"""
     text_parts = []
     tool_calls = []
 
@@ -193,13 +193,13 @@ def convert_claude_assistant_message(msg: ClaudeMessage) -> Dict[str, Any]:
 
     openai_message = {"role": Constants.ROLE_ASSISTANT}
 
-    # Set content
+    # 设置内容
     if text_parts:
         openai_message["content"] = "".join(text_parts)
     else:
         openai_message["content"] = None
 
-    # Set tool calls
+    # 设置工具调用
     if tool_calls:
         openai_message["tool_calls"] = tool_calls
 
@@ -207,7 +207,7 @@ def convert_claude_assistant_message(msg: ClaudeMessage) -> Dict[str, Any]:
 
 
 def convert_claude_tool_results(msg: ClaudeMessage) -> List[Dict[str, Any]]:
-    """Convert Claude tool results to OpenAI format."""
+    """把 Claude 工具结果转换为 OpenAI 格式。"""
     tool_messages = []
 
     if isinstance(msg.content, list):
@@ -226,7 +226,7 @@ def convert_claude_tool_results(msg: ClaudeMessage) -> List[Dict[str, Any]]:
 
 
 def parse_tool_result_content(content):
-    """Parse and normalize tool result content into a string format."""
+    """解析并规范化工具结果内容为字符串格式。"""
     if content is None:
         return "No content provided"
 

@@ -1,1 +1,1 @@
-- [ICT engine architecture](ict-engine.md) — all SMC engine files, their key correctness fixes, and which new fields each module adds
+- [ICT 引擎架构](ict-engine.md) — 所有 SMC 引擎文件、关键的正确性修复，以及各模块新增的字段

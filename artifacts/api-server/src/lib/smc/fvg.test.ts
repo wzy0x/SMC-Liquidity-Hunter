@@ -1,17 +1,17 @@
 /**
- * Unit tests for the Fair Value Gap analyzer.
+ * 公允价值缺口（FVG）分析器的单元测试。
  *
- * Run with:
+ * 运行方式：
  *   npx tsx artifacts/api-server/src/lib/smc/fvg.test.ts
  *
- * Tests:
- *   1. Bullish FVG detection (displacement candle with volume spike)
- *   2. Bearish FVG detection
- *   3. No FVG when candles overlap normally
- *   4. Volume spike requirement (crypto market)
- *   5. Body ratio filter (doji rejection)
- *   6. Fill fraction tracking
- *   7. Short dataset
+ * 测试项：
+ *   1. 看涨 FVG 检测（带成交量放大的位移 K 线）
+ *   2. 看跌 FVG 检测
+ *   3. K 线正常重叠时不产生 FVG
+ *   4. 成交量放大要求（加密货币市场）
+ *   5. 实体比例过滤（拒绝十字星）
+ *   6. 回补比例跟踪
+ *   7. 短数据集
  */
 
 import { analyzeFVG } from "./fvg.js";
@@ -34,14 +34,14 @@ function candle(time: number, o: number, h: number, l: number, c: number, vol = 
   return { time, open: o, high: h, low: l, close: c, volume: vol };
 }
 
-// ── Test runner ────────────────────────────────────────────────────────────────
+// ── 测试运行器 ────────────────────────────────────────────────────────────────
 
 async function run() {
   console.log("FVG analyzer test\n");
 
-  // ── 1. Bullish FVG (with volume spike) ────────────────────────────────────
-  // prev.high=101, next.low=104 → gap from 101 to 104
-  // Displacement candle needs volume ≥ 1.5× average of prior candles
+  // ── 1. 看涨 FVG（带成交量放大） ────────────────────────────────────
+  // prev.high=101、next.low=104 → 缺口为 101 到 104
+  // 位移 K 线需要成交量 ≥ 之前 K 线均量的 1.5 倍
   console.log("1. Bullish FVG detection");
   const bullCandles: Candle[] = [
     candle(0, 100, 101,  99, 100.5, 1000),       // low volume
@@ -61,8 +61,8 @@ async function run() {
     assert(fvg.bottom === 101, `FVG bottom is prev.high (got ${fvg.bottom})`);
   }
 
-  // ── 2. Bearish FVG (with volume spike) ────────────────────────────────────
-  console.log("\n2. Bearish FVG detection");
+  // ── 2. 看跌 FVG（带成交量放大） ────────────────────────────────────
+  console.log("\n2. 看跌 FVG 检测");
   const bearCandles: Candle[] = [
     candle(0, 200, 201, 199, 200.5, 1000),
     candle(1, 200.5, 202, 195, 195,  3000),        // volume spike
@@ -75,7 +75,7 @@ async function run() {
   const bearishGaps = bearFvgs.filter(f => f.type === "bearish");
   assert(bearishGaps.length >= 1, `detects bearish FVG (found ${bearishGaps.length})`);
 
-  // ── 3. No FVG when candles overlap normally ────────────────────────────────
+  // ── 3. K 线正常重叠时不产生 FVG ────────────────────────────────
   console.log("\n3. No FVG on overlapping candles");
   const overlapping: Candle[] = [
     candle(0, 100, 105,  98, 102, 2000),
@@ -86,10 +86,10 @@ async function run() {
     candle(5, 107, 109, 105, 106, 2000),
   ];
   const overlapFvgs = analyzeFVG(overlapping, "crypto");
-  // No displacement candles here — all body ratios are moderate
+  // 这里没有位移 K 线 —— 所有实体比例都较温和
   assert(overlapFvgs.length === 0, `overlapping candles produce no FVGs (got ${overlapFvgs.length})`);
 
-  // ── 4. Forex market (no volume gate) ──────────────────────────────────────
+  // ── 4. 外汇市场（无成交量门槛） ──────────────────────────────────────
   console.log("\n4. Forex market (no volume gate)");
   const forexCandles: Candle[] = [
     candle(0, 1.1000, 1.1010, 1.0990, 1.1005, 1),
@@ -102,7 +102,7 @@ async function run() {
   const forexFvgs = analyzeFVG(forexCandles, "forex");
   assert(forexFvgs.some(f => f.type === "bullish"), "forex detects bullish FVG without volume gate");
 
-  // ── 5. Body ratio filter (doji rejection) ─────────────────────────────────
+  // ── 5. 实体比例过滤（拒绝十字星） ─────────────────────────────────
   console.log("\n5. Body ratio filter (doji rejection)");
   const dojiCandles: Candle[] = [
     candle(0, 100, 101, 99, 100.5, 3000),
@@ -116,13 +116,13 @@ async function run() {
   const dojiGaps = dojiFvgs.filter(f => f.index === 1);
   assert(dojiGaps.length === 0, `doji candle rejected (found ${dojiGaps.length})`);
 
-  // ── 6. Short dataset ──────────────────────────────────────────────────────
+  // ── 6. 短数据集 ──────────────────────────────────────────────────────
   console.log("\n6. Short dataset");
   const shortCandles: Candle[] = [candle(0, 100, 101, 99, 100)];
   const shortFvgs = analyzeFVG(shortCandles, "crypto");
   assert(shortFvgs.length === 0, "single candle produces no FVGs");
 
-  // ── 7. FVG type integrity ─────────────────────────────────────────────────
+  // ── 7. FVG 类型完整性 ─────────────────────────────────────────────────
   console.log("\n7. FVG type integrity");
   const allFvgs = [...bullFvgs, ...bearFvgs, ...forexFvgs];
   assert(allFvgs.length > 0, "at least some FVGs across all tests");
@@ -135,7 +135,7 @@ async function run() {
     assert(fvg.index >= 0, `index >= 0: ${fvg.index}`);
   }
 
-  // ── Summary ────────────────────────────────────────────────────────────────
+  // ── 汇总 ────────────────────────────────────────────────────────────────
   console.log(`\n${"─".repeat(50)}`);
   console.log(`${passed} passed, ${failed} failed`);
   if (failed > 0) process.exitCode = 1;

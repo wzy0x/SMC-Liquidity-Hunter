@@ -1,11 +1,11 @@
 import { ArrowRight, ChevronRight, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import type { SmcReport } from "@workspace/api-client-react";
-import { getBias, getConfidence, fmtPrice, TF_LABEL_MAP, TF_WEIGHT } from "@/lib/smc-display";
+import { biasLabel, getBias, getConfidence, fmtPrice, TF_LABEL_MAP, TF_WEIGHT } from "@/lib/smc-display";
 
 const ROLE_LABELS: Record<string, string> = {
-  "BIAS SETTER":    "Bias",
-  "CONFIRMATION":   "Confirms",
-  "ENTRY TRIGGER":  "Entry",
+  "定方向":   "定方向",
+  "确认":     "确认",
+  "入场触发": "入场",
 };
 
 type CascadeInfo = {
@@ -24,7 +24,7 @@ type Props = {
 export function ConfluenceCard({ reports, cascade, onSelect, onOpenConfluence }: Props) {
   if (reports.length === 0) return null;
 
-  /* Sort high → low for cascade display */
+  /* 按权重从高到低排序，用于级联展示 */
   const sortedReports = [...reports].sort(
     (a, b) => (TF_WEIGHT[b.tf] ?? 0) - (TF_WEIGHT[a.tf] ?? 0),
   );
@@ -32,7 +32,7 @@ export function ConfluenceCard({ reports, cascade, onSelect, onOpenConfluence }:
   const { anchorTf, anchorBias } = cascade;
   const market = (sortedReports[0]?.report.market ?? "crypto") as "crypto" | "forex";
 
-  /* Overall confluence: count aligned vs counter */
+  /* 总体共振：统计顺势与逆势数量 */
   let aligned = 0, counter = 0;
   for (const { report } of reports) {
     const b = getBias(report);
@@ -40,10 +40,10 @@ export function ConfluenceCard({ reports, cascade, onSelect, onOpenConfluence }:
     else if (b !== "neutral") counter++;
   }
 
-  /* Is the cascade fully aligned top-down? */
+  /* 级联是否自上而下完全一致？ */
   const fullyAligned = counter === 0 && reports.length > 1;
 
-  /* Check where the first break occurs */
+  /* 检查第一次分歧出现在哪里 */
   let breakAtTf: string | null = null;
   for (let i = 1; i < sortedReports.length; i++) {
     if (getBias(sortedReports[i].report) !== anchorBias) {
@@ -69,14 +69,14 @@ export function ConfluenceCard({ reports, cascade, onSelect, onOpenConfluence }:
   return (
     <div className={`rounded-sm border ${border} bg-gradient-to-br ${grad} overflow-hidden`}>
 
-      {/* ── Headline ── */}
+      {/* ── 标题区 ── */}
       <button
         onClick={onOpenConfluence}
         className="w-full text-left px-4 pt-4 pb-3 hover:bg-white/3 active:bg-white/5 transition-colors group"
       >
         <div className="flex items-center justify-between mb-3">
           <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Multi-TF Confluence
+            多周期共振
           </span>
           <div className="flex items-center gap-2">
             <span className={`text-[10px] px-2 py-0.5 rounded-sm font-bold border ${
@@ -86,10 +86,10 @@ export function ConfluenceCard({ reports, cascade, onSelect, onOpenConfluence }:
                   ? "bg-yellow-500/15 border-yellow-500/30 text-yellow-400"
                   : "bg-muted border-border text-muted-foreground"
             }`}>
-              {fullyAligned ? "FULL CASCADE ✓" : breakAtTf ? `BREAK AT ${TF_LABEL_MAP[breakAtTf]}` : "LOADING…"}
+              {fullyAligned ? "完全级联 ✓" : breakAtTf ? `${TF_LABEL_MAP[breakAtTf]} 处出现分歧` : "加载中…"}
             </span>
             <span className="text-[10px] text-primary/50 group-hover:text-primary transition-colors">
-              Intelligence Sheet →
+              情报面板 →
             </span>
           </div>
         </div>
@@ -98,21 +98,21 @@ export function ConfluenceCard({ reports, cascade, onSelect, onOpenConfluence }:
           <Icon className={`w-6 h-6 ${color} shrink-0`} />
           <div>
             <p className={`text-xl font-bold tracking-tight ${color}`}>
-              {anchorBias === "bullish" ? "BULLISH DRAW" :
-               anchorBias === "bearish" ? "BEARISH DRAW" : "MIXED CONDITIONS"}
+              {anchorBias === "bullish" ? "看涨目标" :
+               anchorBias === "bearish" ? "看跌目标" : "信号混杂"}
             </p>
             <p className="text-xs text-muted-foreground">
-              {aligned} aligned · {counter} counter-trend · anchor {TF_LABEL_MAP[anchorTf]}
+              {aligned} 顺势 · {counter} 逆势 · 锚点 {TF_LABEL_MAP[anchorTf]}
             </p>
           </div>
         </div>
       </button>
 
-      {/* ── Cascade Flow ── */}
+      {/* ── 级联流程 ── */}
       {sortedReports.length > 1 && (
         <div className="px-4 pb-3">
           <p className="text-[9px] text-muted-foreground uppercase tracking-widest mb-2">
-            Top-Down Cascade  ·  {TF_LABEL_MAP[anchorTf]} sets the direction
+            自上而下级联  ·  由 {TF_LABEL_MAP[anchorTf]} 定方向
           </p>
           <div className="flex items-center gap-1 flex-wrap">
             {sortedReports.map(({ tf, report }, i) => {
@@ -145,7 +145,7 @@ export function ConfluenceCard({ reports, cascade, onSelect, onOpenConfluence }:
                       {bias === "bullish" ? <TrendingUp className="w-2.5 h-2.5" /> :
                        bias === "bearish" ? <TrendingDown className="w-2.5 h-2.5" /> :
                        <Minus className="w-2.5 h-2.5" />}
-                      <span className="text-[9px] font-semibold uppercase">{bias}</span>
+                      <span className="text-[9px] font-semibold uppercase">{biasLabel(bias)}</span>
                     </div>
                     <span className="text-[8px] opacity-60 block mt-0.5">
                       {ROLE_LABELS[role] ?? role}
@@ -163,18 +163,18 @@ export function ConfluenceCard({ reports, cascade, onSelect, onOpenConfluence }:
 
             {/* Cascade status tail */}
             {fullyAligned && (
-              <span className="text-[10px] text-[hsl(var(--bullish))] font-bold ml-1">✓ Full alignment</span>
+              <span className="text-[10px] text-[hsl(var(--bullish))] font-bold ml-1">✓ 完全一致</span>
             )}
             {!fullyAligned && breakAtTf && (
               <span className="text-[10px] text-yellow-400 font-bold ml-1">
-                ⚠ Breaks at {TF_LABEL_MAP[breakAtTf]}
+                ⚠ 在 {TF_LABEL_MAP[breakAtTf]} 出现分歧
               </span>
             )}
           </div>
         </div>
       )}
 
-      {/* ── Per-TF mini cards ── */}
+      {/* ── 各周期迷你卡片 ── */}
       <div className={`grid gap-px border-t border-border/30 ${
         reports.length <= 2 ? "grid-cols-2" :
         reports.length === 3 ? "grid-cols-3" :
@@ -234,14 +234,14 @@ export function ConfluenceCard({ reports, cascade, onSelect, onOpenConfluence }:
                 <div className="w-full h-1 bg-muted/50 rounded-full overflow-hidden">
                   <div className={`h-full rounded-full ${confBar}`} style={{ width: `${conf}%` }} />
                 </div>
-                <p className="text-[9px] text-muted-foreground">Conf {conf}%</p>
+                <p className="text-[9px] text-muted-foreground">置信度 {conf}%</p>
               </div>
 
               {!isAligned && tf !== anchorTf ? (
-                <p className="text-[9px] text-yellow-400 font-semibold">⚠ Counter-trend</p>
+                <p className="text-[9px] text-yellow-400 font-semibold">⚠ 逆势</p>
               ) : (
                 <p className="text-[9px] text-primary/40 group-hover/card:text-primary/70 transition-colors">
-                  Tap → Intelligence Sheet
+                  点击 → 情报面板
                 </p>
               )}
             </button>

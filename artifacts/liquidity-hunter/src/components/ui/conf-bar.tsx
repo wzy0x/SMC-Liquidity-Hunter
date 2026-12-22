@@ -1,17 +1,17 @@
 interface ConfBarProps {
-  /** Confidence fraction 0–1 (matches API data types like structure.confidence). */
+  /** 置信度比例 0–1（对应 API 数据类型如 structure.confidence）。 */
   fraction: number;
-  /** Optional label shown to the left of the bar. */
+  /** 可选的标签，显示在进度条左侧。 */
   label?: string;
-  /** Override the percentage display. Defaults to `Math.round(fraction * 100)`. */
+  /** 覆盖百分比显示值。默认 `Math.round(fraction * 100)`。 */
   displayPct?: number;
 }
 
 /**
- * Horizontal confidence / strength bar.
- * - > 65% → green (bullish)
- * - > 40% → primary (neutral-positive)
- * - ≤ 40% → destructive (bearish/weak)
+ * 水平置信度 / 强度条。
+ * - > 65% → 绿色（看涨）
+ * - > 40% → 主色（中性偏正）
+ * - ≤ 40% → 红色（看跌/弱）
  */
 export function ConfBar({ fraction, label, displayPct }: ConfBarProps) {
   const pct = displayPct ?? Math.round(fraction * 100);

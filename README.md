@@ -1,203 +1,203 @@
-# SMC Pulse Predict — Liquidity Hunter
+# SMC Pulse Predict — 流动性猎手（Liquidity Hunter）
 
-> **Real-time ICT/SMC market intelligence for crypto and forex traders.**
-> A full-stack web application that algorithmically detects institutional order flow concepts — Order Blocks, Fair Value Gaps, BOS/CHoCH, liquidity pools, and SMT divergence — and surfaces them through a multi-timeframe dashboard with an embedded AI analyst.
-
----
-
-## Vision
-
-Most retail traders lose because they see charts the wrong way. Institutions don't buy at support and sell at resistance — they hunt liquidity, create imbalance, and deliver price into equilibrium. SMC Pulse Predict translates the Inner Circle Trader (ICT) methodology into a live, automated analysis engine that processes OHLCV data and produces the same read a trained SMC analyst would perform manually, in seconds, across every timeframe simultaneously.
+> **面向加密货币与外汇交易者的实时 ICT/SMC 市场情报系统。**
+> 一个全栈 Web 应用，用算法自动识别机构订单流概念 —— 订单块（Order Block）、公允价值缺口（FVG）、BOS/CHoCH、流动性池以及 SMT 背离 —— 并通过多周期仪表盘与内置 AI 分析师呈现出来。
 
 ---
 
-## Key Features
+## 愿景
 
-| Feature | Description |
+大多数散户交易者亏钱，是因为他们看图表的方式是错的。机构并不是在支撑位买入、在阻力位卖出 —— 它们猎杀流动性、制造失衡，然后把价格推向均衡区。SMC Pulse Predict 把 ICT（Inner Circle Trader，内圈交易者）方法论转化为一台实时、自动化的分析引擎：它处理 OHLCV 数据，在数秒内、同时覆盖所有周期，给出与受过训练的 SMC 分析师手工分析相同的解读。
+
+---
+
+## 核心特性
+
+| 功能 | 说明 |
 |---|---|
-| **Multi-TF Dashboard** | Scalp / Intraday / Swing / All modes with cascade bias computation across 7 timeframes |
-| **ICT Structure Engine** | ATR-normalised pivot detection → BOS / CHoCH classification → phase inference (Accumulation → Manipulation → Expansion) |
-| **Liquidity Hunter** | BSL / SSL / Equal Highs / Equal Lows pool detection with session-weighted scoring and probability-of-sweep |
-| **Order Block Detection** | Bullish & bearish OBs with breaker block classification, FVG confluence, and institutional confidence scoring |
-| **Fair Value Gap Engine** | FVG detection with fill-fraction tracking and inversion FVG identification |
-| **PD Array** | Premium / Discount / Equilibrium zone computation from dealing range |
-| **Daily Bias** | HTF 1D structure-primary bias (0.55–0.88 strength) used to gate lower-TF OB confidence |
-| **SMT Divergence** | Correlated-pair divergence detection (BTC/ETH, EUR/GBP) with magnitude + timing scoring |
-| **Draw on Liquidity** | Confluence-boosted target scoring that ranks BSL/SSL/OB/FVG as next price objectives |
-| **Visual Chart Layer** | TradingView Lightweight Charts (v5) with session backgrounds, OB/FVG rectangles, BOS/CHoCH markers, KZO lines |
-| **AI Agent System** | Fireworks AI (DeepSeek V4 Pro) — streaming Q&A + 4-agent sequential analysis pipeline + MCP tool-calling agent (11 autonomous tools) |
-| **MCP Tier 3** | FastMCP v4.3.2 server on port 3002 — 11 SMC tools, 2 resources, 1 prompt for external AI agent access |
-| **Broker Execution** | Broker-agnostic trade execution with REVIEW/LIVE mode toggle, Alpaca Paper API adapter, file-based mock broker |
-| **Broker Dashboard** | `/broker` page — account overview, open orders table, mode switch with typed-LIVE confirmation, execution log |
-| **Market Narrative** | Auto-generated institutional narrative string per report |
-| **Session State** | Real-time ICT session inference: Asian Range / London Expansion / NY Open / PM Distribution |
-| **Real-Time Price Feed** | Binance US WebSocket (crypto) + Finnhub WS / Yahoo polling (forex) with SSE push to browser |
-| **Live Price Badge** | Green pulsing indicator when real-time stream is connected, price updates in real-time |
-| **60s Cache** | In-memory TTL cache prevents repeated data-provider hits on dashboard refresh |
-| **Auto Candle-Close Refresh** | Server rebuilds SMC reports on candle close and pushes to browser — no polling needed |
+| **多周期仪表盘** | 剥头皮 / 日内 / 波段 / 全部 模式，跨 7 个周期级联计算方向偏好 |
+| **ICT 结构引擎** | ATR 归一化摆动点检测 → BOS / CHoCH 分类 → 阶段推断（吸筹 → 操纵 → 扩张） |
+| **流动性猎手** | BSL / SSL / 等高点 / 等低点流动性池检测，结合交易时段加权评分与扫荡概率 |
+| **订单块检测** | 看涨与看跌订单块，含破坏块（Breaker Block）分类、FVG 共振以及机构置信度评分 |
+| **公允价值缺口引擎** | FVG 检测，含回补比例跟踪与反向 FVG（Inversion FVG）识别 |
+| **PD 阵列** | 基于交易区间（Dealing Range）计算 溢价 / 折价 / 均衡 区域 |
+| **日线偏好** | 高周期 1D 结构主导的方向偏好（强度 0.55–0.88），用于约束低周期订单块的置信度 |
+| **SMT 背离** | 相关品种背离检测（BTC/ETH、EUR/GBP），含幅度与时间接近度评分 |
+| **流动性目标（Draw on Liquidity）** | 共振加权的目标评分，把 BSL/SSL/OB/FVG 排序为下一价格目标 |
+| **可视化图表层** | TradingView Lightweight Charts (v5)，含交易时段背景、OB/FVG 矩形、BOS/CHoCH 标记、KZO 线 |
+| **AI 智能体系统** | Fireworks AI（DeepSeek V4 Pro）—— 流式问答 + 4 智能体顺序分析流水线 + MCP 工具调用智能体（11 个自主工具） |
+| **MCP 三级能力** | 端口 3002 上的 FastMCP v4.3.2 服务 —— 11 个 SMC 工具、2 个资源、1 个提示词，供外部 AI 智能体访问 |
+| **券商执行** | 券商无关的交易执行，支持 REVIEW/LIVE 模式切换、Alpaca 模拟盘 API 适配器、基于文件的模拟券商 |
+| **券商仪表盘** | `/broker` 页面 —— 账户总览、挂单表格、需手动输入 LIVE 确认的模式切换、执行日志 |
+| **市场叙事** | 每份报告自动生成一段机构视角的叙事文本 |
+| **交易时段状态** | 实时 ICT 时段推断：亚洲区间 / 伦敦扩张 / 纽约开盘 / 午后派发 |
+| **实时价格流** | Binance US WebSocket（加密货币）+ Finnhub WS / Yahoo 轮询（外汇），通过 SSE 推送到浏览器 |
+| **实时价格徽标** | 实时流连接成功时显示绿色脉冲指示，价格实时跳动 |
+| **60 秒缓存** | 进程内 TTL 缓存，避免仪表盘刷新时重复请求数据源 |
+| **K 线收盘自动刷新** | 服务器在 K 线收盘时重建 SMC 报告并推送到浏览器 —— 无需轮询 |
 
 ---
 
-## Screenshots
+## 截图
 
-> _Open the app and hit the **CHART** button to see the visual layer._
+> _打开应用后点击 **CHART** 按钮即可查看可视化图层。_
 
-| Intelligence Dashboard | Chart View |
+| 情报仪表盘 | 图表视图 |
 |---|---|
-| Multi-TF cascade with confluence card | Candlesticks + OB/FVG/session overlays |
+| 多周期级联 + 共振卡片 | K 线 + OB/FVG/交易时段叠加层 |
 
 ---
 
-## Demo
+## 演示
 
-Run locally (see Installation below) then visit `http://localhost:5173`.
+本地运行（见下方"安装"），然后访问 `http://localhost:5173`。
 
-- Select **CRYPTO** → **BTC/USDT** → **INTRADAY**
-- View the cascade: H4 sets direction, H1 confirms, M15 triggers
-- Tap any card → **Intelligence Sheet** for deep analysis
-- Tap **CHART** for the visual chart with SMC overlays
-- Tap **SMT** on any card → AI agent pipeline fires
-- Visit `/broker` for the broker dashboard — account balance, open orders, LIVE/REVIEW mode switch
-- Visit `/analytics` for trade ledger, performance matrix, and signal generation
+- 选择 **CRYPTO（加密货币）** → **BTC/USDT** → **INTRADAY（日内）**
+- 查看级联：H4 定方向，H1 确认，M15 触发
+- 点击任意卡片 → **情报面板（Intelligence Sheet）** 查看深度分析
+- 点击 **CHART** 查看带 SMC 叠加层的可视化图表
+- 点击任意卡片上的 **SMT** → 触发 AI 智能体流水线
+- 访问 `/broker` 查看券商仪表盘 —— 账户余额、挂单、LIVE/REVIEW 模式切换
+- 访问 `/analytics` 查看交易台账、绩效矩阵和信号生成
 
 ---
 
-## Architecture Overview
+## 架构概览
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│                    React Frontend                         │
+│                    React 前端                              │
 │  Dashboard → ConfluenceCard → IntelligenceSheet          │
 │             ChartView (Lightweight Charts v5)             │
 │             AgentChat + AgentPipeline (SSE)              │
-│             useRealtimeStream (SSE live prices + candles) │
+│             useRealtimeStream (SSE 实时价格 + K 线)        │
 └──────────────────────┬───────────────────────────────────┘
-                       │ HTTP REST + SSE (dual channel)
+                       │ HTTP REST + SSE（双通道）
 ┌──────────────────────▼───────────────────────────────────┐
-│                Express 5 API Server                       │
+│                Express 5 API 服务端                        │
 │  /api/analysis/crypto|forex    /api/agents/ask|pipeline  │
 │  /api/stream/:symbol (SSE)     /api/stream/status        │
 │  /api/broker/mode|status       /api/account              │
 │  /api/ledger                   /api/signals/*            │
-│  60s in-memory TTL cache                                 │
+│  60 秒进程内 TTL 缓存                                      │
 │  ┌──────────────────────────────────────────────────┐    │
-│  │ Real-Time Pipeline                               │    │
+│  │ 实时管线                                           │    │
 │  │  binance-ws.ts → candle-store → sse-manager      │    │
 │  │  forex-ws.ts   →     ↓          → analysis-bridge│    │
 │  │                → candleClosed  → buildReport     │    │
 │  │                                 → cache + SSE push│    │
 │  ├──────────────────────────────────────────────────┤    │
-│  │ Execution Layer                                   │    │
-│  │  ExecutionManager → MockBrokerAdapter (file)      │    │
-│  │                   → AlpacaAdapter (paper API)     │    │
+│  │ 执行层                                             │    │
+│  │  ExecutionManager → MockBrokerAdapter (文件)       │    │
+│  │                   → AlpacaAdapter (模拟盘 API)     │    │
 │  │  SignalGenerator → TradeLedgerService (PG)        │    │
 │  └──────────────────────────────────────────────────┘    │
 └──────┬──────────────────────────────┬────────────────────┘
        │                              │
 ┌──────▼──────────┐  ┌────────────────▼────────────┐
-│  Binance US WS  │  │  Finnhub WS / Yahoo poll    │
+│  Binance US WS  │  │  Finnhub WS / Yahoo 轮询     │
 │  + REST API     │  │  + REST API                 │
-│  (Crypto)       │  │  (Forex)                    │
+│  （加密货币）     │  │  （外汇）                    │
 └─────────────────┘  └─────────────────────────────┘
 ```
 
 ---
 
-## Technology Stack
+## 技术栈
 
-### Backend
-| Layer | Technology |
+### 后端
+| 层级 | 技术 |
 |---|---|
-| Runtime | Node.js 20 + TypeScript 5 |
-| Framework | Express 5 |
-| Logger | Pino (JSON structured logging) |
-| Data (Crypto) | Binance REST + WebSocket (no key required) |
-| Data (Forex) | Yahoo Finance REST + Finnhub WebSocket (optional) |
-| AI | Fireworks AI — DeepSeek V4 Pro (SSE streaming) + multi-provider abstraction (AMD/vLLM, OpenAI, custom) |
-| MCP | FastMCP v4.3.2 on port 3002 — 11 tools, 2 resources, 1 prompt |
-| Execution | BrokerAdapter interface — MockBroker (file-based) + AlpacaAdapter (paper API) |
-| Database | PostgreSQL via Drizzle ORM (optional — server runs without it) |
-| Cache | In-process Map, 60s TTL |
+| 运行时 | Node.js 20 + TypeScript 5 |
+| 框架 | Express 5 |
+| 日志 | Pino（JSON 结构化日志） |
+| 数据（加密货币） | Binance REST + WebSocket（无需密钥） |
+| 数据（外汇） | Yahoo Finance REST + Finnhub WebSocket（可选） |
+| AI | Fireworks AI — DeepSeek V4 Pro（SSE 流式）+ 多提供商抽象（AMD/vLLM、OpenAI、自定义） |
+| MCP | FastMCP v4.3.2，端口 3002 —— 11 个工具、2 个资源、1 个提示词 |
+| 执行 | BrokerAdapter 接口 —— MockBroker（基于文件）+ AlpacaAdapter（模拟盘 API） |
+| 数据库 | PostgreSQL via Drizzle ORM（可选 —— 不配置也能运行） |
+| 缓存 | 进程内 Map，60 秒 TTL |
 
-### Frontend
-| Layer | Technology |
+### 前端
+| 层级 | 技术 |
 |---|---|
-| Framework | React 18 + TypeScript |
-| Build | Vite |
-| Styling | Tailwind CSS + shadcn/ui |
-| Data Fetching | TanStack Query v5 |
-| Charts | TradingView Lightweight Charts v5 |
-| Animations | Framer Motion |
-| Router | Wouter |
+| 框架 | React 18 + TypeScript |
+| 构建 | Vite |
+| 样式 | Tailwind CSS + shadcn/ui |
+| 数据请求 | TanStack Query v5 |
+| 图表 | TradingView Lightweight Charts v5 |
+| 动画 | Framer Motion |
+| 路由 | Wouter |
 
-### Monorepo
-| Package | Purpose |
+### Monorepo 结构
+| 包 | 用途 |
 |---|---|
-| `artifacts/api-server` | Backend Express server |
-| `artifacts/liquidity-hunter` | Frontend React SPA |
-| `lib/api-client-react` | TanStack Query hooks (manually maintained) |
-| `lib/api-spec` | OpenAPI 3.1 spec |
-| `lib/api-zod` | Zod schemas |
-| `lib/db` | Drizzle ORM — trades + performance matrix tables |
-| `deploy/amd-developer-cloud` | AMD MI300X deployment (Docker Compose + vLLM + Gemma 4) |
+| `artifacts/api-server` | 后端 Express 服务 |
+| `artifacts/liquidity-hunter` | 前端 React 单页应用 |
+| `lib/api-client-react` | TanStack Query hooks（手工维护） |
+| `lib/api-spec` | OpenAPI 3.1 规范 |
+| `lib/api-zod` | Zod 模式定义 |
+| `lib/db` | Drizzle ORM —— 交易记录 + 绩效矩阵表 |
+| `deploy/amd-developer-cloud` | AMD MI300X 部署（Docker Compose + vLLM + Gemma 4） |
 
 ---
 
-## AI Pipeline Overview
+## AI 流水线概览
 
 ```
-User taps "SMT" button
+用户点击 "SMT" 按钮
         ↓
 POST /api/agents/pipeline { report: SmcReport }
         ↓
-System prompt built from live SmcReport data
-(price, structure, liquidity map, OBs, FVGs, SMT, draw targets)
+根据实时 SmcReport 数据构建系统提示词
+（价格、结构、流动性地图、订单块、FVG、SMT、目标位）
         ↓
-Sequential agent loop (SSE streaming):
-  1. Structure Agent   → market structure narrative
-  2. Liquidity Agent   → BSL/SSL hunt probability
-  3. FVG Agent         → rebalance vs continuation gaps
-  4. Confluence Agent  → final synthesis + invalidation level
+顺序智能体循环（SSE 流式）：
+  1. 结构智能体     → 市场结构叙事
+  2. 流动性智能体   → BSL/SSL 扫荡概率
+  3. FVG 智能体     → 回补型缺口 vs 延续型缺口
+  4. 共振智能体     → 最终综合 + 失效位
         ↓
-Frontend streams each agent token-by-token into AgentPipeline panel
+前端把每个智能体的输出逐 token 流式写入 AgentPipeline 面板
 ```
 
-Also supports: `POST /api/agents/ask` — single-turn Q&A with full report context and conversation history (last 8 turns).
+同时支持：`POST /api/agents/ask` —— 带完整报告上下文和对话历史（最近 8 轮）的单轮问答。
 
 ---
 
-## ICT/SMC Concepts Implemented
+## 已实现的 ICT/SMC 概念
 
-- Market Structure (Pivots: HH / HL / LH / LL)
-- Break of Structure (BOS)
-- Change of Character (CHoCH / MSS)
-- Market Phase: Accumulation → Manipulation → Expansion → Distribution → Continuation
-- Buy-Side Liquidity (BSL) — Equal Highs, prior session highs
-- Sell-Side Liquidity (SSL) — Equal Lows, prior session lows
-- Probability of Sweep scoring per liquidity pool
-- Order Blocks (Bullish / Bearish)
-- Breaker Blocks (mitigated OBs that flip polarity)
-- Fair Value Gaps (FVG)
-- Inversion FVG
-- Premium / Discount / Equilibrium (PD Array)
-- Dealing Range
-- Daily Bias (HTF anchor)
-- SMT Divergence (correlated pair)
-- Draw on Liquidity (DOL) — scored target engine
-- Session analysis: Asian Range / London / NY AM / NY PM / PM Distribution
-- KZO (Key Zone — OB proximal line)
+- 市场结构（摆动点：HH / HL / LH / LL）
+- 结构突破（BOS）
+- 性格改变（CHoCH / MSS）
+- 市场阶段：吸筹 → 操纵 → 扩张 → 派发 → 延续
+- 买方流动性（BSL）—— 等高点、前一时段高点
+- 卖方流动性（SSL）—— 等低点、前一时段低点
+- 每个流动性池的扫荡概率评分
+- 订单块（看涨 / 看跌）
+- 破坏块（被消耗后极性反转的订单块）
+- 公允价值缺口（FVG）
+- 反向 FVG
+- 溢价 / 折价 / 均衡（PD Array）
+- 交易区间（Dealing Range）
+- 日线偏好（高周期锚定）
+- SMT 背离（相关品种对）
+- 流动性目标（DOL）—— 评分目标引擎
+- 时段分析：亚洲区间 / 伦敦 / 纽约上午 / 纽约下午 / 午后派发
+- KZO（关键区域 —— 订单块近端线）
 
 ---
 
-## Project Structure
+## 项目结构
 
 ```
 workspace/
 ├── artifacts/
-│   ├── api-server/              # Express backend
+│   ├── api-server/              # Express 后端
 │   │   └── src/
 │   │       ├── lib/
-│   │       │   ├── smc/         # ICT engine (core algorithms)
+│   │       │   ├── smc/         # ICT 引擎（核心算法）
 │   │       │   │   ├── config.ts
 │   │       │   │   ├── types.ts
 │   │       │   │   ├── structure.ts
@@ -215,28 +215,28 @@ workspace/
 │   │       │   │   ├── smt.ts
 │   │       │   │   ├── smt.test.ts
 │   │       │   │   └── report.ts
-│   │       │   ├── fetchers/    # Market data
+│   │       │   ├── fetchers/    # 行情数据
 │   │       │   │   ├── binance.ts
 │   │       │   │   └── yahoo.ts
-│   │       │   └── realtime/    # Real-time infrastructure
+│   │       │   └── realtime/    # 实时基础设施
 │   │       │       ├── binance-ws.ts
 │   │       │       ├── forex-ws.ts
 │   │       │       ├── candle-store.ts
 │   │       │       ├── sse-manager.ts
 │   │       │       └── analysis-bridge.ts
-│   │       │   ├── execution/     # Broker execution layer
+│   │       │   ├── execution/     # 券商执行层
 │   │       │   │   ├── BrokerAbstraction.ts
 │   │       │   │   └── AlpacaAdapter.ts
-│   │       │   └── mcp/           # MCP server (FastMCP v4.3)
-│   │       └── routes/          # API endpoints
+│   │       │   └── mcp/           # MCP 服务（FastMCP v4.3）
+│   │       └── routes/          # API 端点
 │   │           ├── analysis.ts
 │   │           ├── agents.ts
 │   │           ├── agents-mcp.ts
 │   │           ├── stream.ts
-│   │           ├── ledger.ts     # Trading + broker
+│   │           ├── ledger.ts     # 交易 + 券商
 │   │           ├── symbols.ts
 │   │           └── health.ts
-│   └── liquidity-hunter/        # React frontend
+│   └── liquidity-hunter/        # React 前端
 │       └── src/
 │           ├── pages/
 │           │   ├── dashboard.tsx
@@ -252,17 +252,17 @@ workspace/
 │               ├── TradeLedgerDashboard.tsx
 │               └── SignalDetailSheet.tsx
 ├── lib/
-│   ├── api-spec/                # OpenAPI 3.1 definition
+│   ├── api-spec/                # OpenAPI 3.1 定义
 │   ├── api-client-react/        # TanStack Query hooks
-│   └── api-zod/                 # Zod schemas
+│   └── api-zod/                 # Zod 模式
 └── pnpm-workspace.yaml
 ```
 
 ---
 
-## Installation
+## 安装
 
-### Prerequisites
+### 前置条件
 - Node.js ≥ 20
 - pnpm ≥ 9
 
@@ -274,53 +274,53 @@ pnpm install
 
 ---
 
-## Environment Variables
+## 环境变量
 
-| Variable | Required | Description |
+| 变量 | 是否必需 | 说明 |
 |---|---|---|
-| `FIREWORKS_API_KEY` | Yes | Fireworks AI key for the analyst agent. Get one free at https://fireworks.ai |
-| `FINNHUB_API_KEY` | No | Finnhub API key for forex real-time WebSocket. Without it, Yahoo polling is used as fallback (free, no key). Get one free at https://finnhub.io |
-| `ALPACA_API_KEY_ID` | No | Alpaca Paper Trading API key ID. Set both this and the secret to enable live paper-trading execution through AlpacaAdapter. Without them, the server uses MockBrokerAdapter (file-based, no real orders) |
-| `ALPACA_API_SECRET_KEY` | No | Alpaca Paper Trading API secret key |
-| `DATABASE_URL` | No | PostgreSQL connection string for persistent trade ledger + performance matrix. Server runs without it (ledger and matrix endpoints return empty) |
+| `FIREWORKS_API_KEY` | 是 | 分析师智能体使用的 Fireworks AI 密钥。可在 https://fireworks.ai 免费获取 |
+| `FINNHUB_API_KEY` | 否 | 用于外汇实时 WebSocket 的 Finnhub API 密钥。不配置时回退到 Yahoo 轮询（免费、无需密钥）。可在 https://finnhub.io 免费获取 |
+| `ALPACA_API_KEY_ID` | 否 | Alpaca 模拟盘交易 API 密钥 ID。同时设置它和 secret 才会通过 AlpacaAdapter 启用实盘模拟交易；不配置则使用 MockBrokerAdapter（基于文件，不下真实订单） |
+| `ALPACA_API_SECRET_KEY` | 否 | Alpaca 模拟盘交易 API 密钥 secret |
+| `DATABASE_URL` | 否 | 用于持久化交易台账 + 绩效矩阵的 PostgreSQL 连接串。不配置服务也能运行（台账和矩阵接口返回空） |
 
-Set via your platform's secrets manager or `.env` at the repo root.
+通过平台的密钥管理服务或仓库根目录的 `.env` 配置。
 
 ---
 
-## Running Locally
+## 本地运行
 
 ```bash
-# Start API server (port 3001 by default)
+# 启动 API 服务（默认端口 3001）
 pnpm --filter @workspace/api-server run dev
 
-# Start frontend (port 5173 by default)
+# 启动前端（默认端口 5173）
 pnpm --filter @workspace/liquidity-hunter run dev
 ```
 
-Then open `http://localhost:5173`.
+然后打开 `http://localhost:5173`。
 
 ---
 
-## Example API Request
+## API 请求示例
 
 ```bash
-# Crypto analysis — BTC/USDT 4h with ETH/USDT correlation
+# 加密货币分析 —— BTC/USDT 4 小时，关联 ETH/USDT
 curl "http://localhost:3001/api/analysis/crypto?symbol=BTCUSDT&timeframe=4h&correlatedSymbol=ETHUSDT"
 
-# Forex analysis — EUR/USD 1h
+# 外汇分析 —— EUR/USD 1 小时
 curl "http://localhost:3001/api/analysis/forex?symbol=EURUSD=X&timeframe=1h"
 
-# Real-time stream — BTC/USDT 1m candles (SSE)
+# 实时流 —— BTC/USDT 1 分钟 K 线（SSE）
 curl -N "http://localhost:3001/api/stream/BTCUSDT?timeframes=1m,5m,15m"
 
-# Stream status — active symbols and candle counts
+# 流状态 —— 活跃品种与 K 线计数
 curl "http://localhost:3001/api/stream/status"
 ```
 
 ---
 
-## Example API Response (abbreviated)
+## API 响应示例（节选）
 
 ```json
 {
@@ -356,33 +356,33 @@ curl "http://localhost:3001/api/stream/status"
 
 ---
 
-## Roadmap
+## 路线图
 
-- [x] WebSocket live price feed (Binance US for crypto, Finnhub/Yahoo for forex)
-- [x] Real-time candle-close SMC report rebuild with SSE push to browser
-- [x] AI agent system — streaming Q&A + 4-agent pipeline + MCP tool-calling
-- [x] MCP Tier 3 server — 11 SMC tools, 2 resources, 1 prompt for external AI agents
-- [x] Broker abstraction — MockBroker + AlpacaAdapter with REVIEW/LIVE mode toggle
-- [x] Broker dashboard — `/broker` page with account overview, orders, mode switch
-- [x] Backtesting — sliding-window backtest runner using real SMC engine
-- [x] Trade journal — PostgreSQL-backed ledger + performance matrix per setup
-- [x] Docker + CI — multi-stage Dockerfile, AMD MI300X docker-compose, GitHub Actions
-- [x] TypeScript — zero errors across both packages
-- [x] End-to-end MI300X deployment — run on real AMD Developer Cloud hardware
-- [ ] Price alert notifications when price enters OB zone or sweeps liquidity
-- [ ] Multi-panel chart view (two TFs side-by-side)
-- [ ] Candle tap to inspect — SMC context tooltip for selected bar
-- [ ] Mobile-native app (Expo React Native)
-- [ ] Public API with rate limiting
+- [x] WebSocket 实时价格流（加密货币用 Binance US，外汇用 Finnhub/Yahoo）
+- [x] K 线收盘时实时重建 SMC 报告并通过 SSE 推送到浏览器
+- [x] AI 智能体系统 —— 流式问答 + 4 智能体流水线 + MCP 工具调用
+- [x] MCP 三级服务 —— 11 个 SMC 工具、2 个资源、1 个提示词，供外部 AI 智能体使用
+- [x] 券商抽象 —— MockBroker + AlpacaAdapter，支持 REVIEW/LIVE 模式切换
+- [x] 券商仪表盘 —— `/broker` 页面：账户总览、订单、模式切换
+- [x] 回测 —— 使用真实 SMC 引擎的滑动窗口回测运行器
+- [x] 交易日志 —— PostgreSQL 存储的台账 + 按形态统计的绩效矩阵
+- [x] Docker + CI —— 多阶段 Dockerfile、AMD MI300X docker-compose、GitHub Actions
+- [x] TypeScript —— 两个包均零错误
+- [x] MI300X 端到端部署 —— 在真实 AMD Developer Cloud 硬件上运行
+- [ ] 价格进入 OB 区域或扫荡流动性时的价格提醒通知
+- [ ] 多面板图表视图（两个周期并排对比）
+- [ ] 点击 K 线查看详情 —— 选中柱的 SMC 上下文提示
+- [ ] 移动端原生应用（Expo React Native）
+- [ ] 带限流的公共 API
 
 ---
 
-## Testing
+## 测试
 
-The SMC engine has a comprehensive test suite — **302 tests across 7 modules, 0 failures**.
+SMC 引擎拥有完善的测试套件 —— **7 个模块共 302 个测试，0 失败**。
 
 ```bash
-# Run all SMC tests
+# 运行全部 SMC 测试
 npx tsx artifacts/api-server/src/lib/smc/fvg.test.ts
 npx tsx artifacts/api-server/src/lib/smc/structure.test.ts
 npx tsx artifacts/api-server/src/lib/smc/liquidity.test.ts
@@ -392,37 +392,37 @@ npx tsx artifacts/api-server/src/lib/smc/pd-array.test.ts
 npx tsx artifacts/api-server/src/lib/smc/smt.test.ts
 ```
 
-| Module | Tests | Coverage |
+| 模块 | 测试数 | 覆盖范围 |
 |---|---|---|
-| `fvg.test.ts` | 28 | Bullish/bearish FVG, volume spikes, doji rejection, forex, fill tracking, inversion |
-| `structure.test.ts` | 67 | Uptrend/downtrend bias, ranging, pivots (HH/HL/LH/LL), CHoCH/BOS reversal, confidence, phase, narratives |
-| `liquidity.test.ts` | 19 | BSL/SSL pools, swept/unswept, probability scoring, nearest pool, session assignment |
-| `order-blocks.test.ts` | 100 | Bullish/bearish OB, FVG confluence, mitigation, breaker blocks, confidence, strength |
-| `daily-bias.test.ts` | 29 | HH/HL structure, LH/LL structure, SMA confirmation, strength tiers, empty/short data |
-| `pd-array.test.ts` | 39 | Premium/discount/equilibrium bias, zone geometry, dealing range, labels |
-| `smt.test.ts` | 20 | Bearish/bullish SMT, no-divergence sync, confidence bounds, timing proximity |
+| `fvg.test.ts` | 28 | 看涨/看跌 FVG、成交量放大、十字星过滤、外汇、回补跟踪、反向 FVG |
+| `structure.test.ts` | 67 | 上涨/下跌偏好、震荡、摆动点（HH/HL/LH/LL）、CHoCH/BOS 反转、置信度、阶段、叙事 |
+| `liquidity.test.ts` | 19 | BSL/SSL 池、已扫/未扫、概率评分、最近流动性池、时段归属 |
+| `order-blocks.test.ts` | 100 | 看涨/看跌 OB、FVG 共振、消耗、破坏块、置信度、强度 |
+| `daily-bias.test.ts` | 29 | HH/HL 结构、LH/LL 结构、SMA 确认、强度分档、空数据/短数据 |
+| `pd-array.test.ts` | 39 | 溢价/折价/均衡偏好、区域几何、交易区间、标签 |
+| `smt.test.ts` | 20 | 看跌/看涨 SMT、无背离同步、置信度边界、时间接近度 |
 
-## Contributing
+## 参与贡献
 
-Pull requests welcome. The codebase is deliberately modular — each SMC concept lives in its own file under `artifacts/api-server/src/lib/smc/`. To add a new concept:
+欢迎提交 Pull Request。代码库刻意保持模块化 —— 每个 SMC 概念都在 `artifacts/api-server/src/lib/smc/` 下有独立文件。新增一个概念时：
 
-1. Create `artifacts/api-server/src/lib/smc/your-concept.ts`
-2. Export a typed result interface from `types.ts`
-3. Call your analyser in `report.ts → buildReport()`
-4. Extend `SmcReport` in `types.ts` and mirror the new field in `lib/api-client-react/src/generated/api.schemas.ts`
+1. 新建 `artifacts/api-server/src/lib/smc/your-concept.ts`
+2. 在 `types.ts` 中导出带类型的返回接口
+3. 在 `report.ts → buildReport()` 中调用你的分析器
+4. 扩展 `types.ts` 中的 `SmcReport`，并在 `lib/api-client-react/src/generated/api.schemas.ts` 中同步新字段
 
 ---
 
-## License
+## 许可证
 
 MIT
 
 ---
 
-## Credits
+## 致谢
 
-- **ICT (Inner Circle Trader)** — trading methodology and concept definitions
-- **TradingView** — Lightweight Charts v5 library
-- **Fireworks AI** — LLM inference infrastructure
-- **Binance** — crypto OHLCV data
-- **Yahoo Finance** — forex OHLCV data
+- **ICT (Inner Circle Trader)** —— 交易方法论与概念定义
+- **TradingView** —— Lightweight Charts v5 图表库
+- **Fireworks AI** —— 大模型推理基础设施
+- **Binance** —— 加密货币 OHLCV 数据
+- **Yahoo Finance** —— 外汇 OHLCV 数据

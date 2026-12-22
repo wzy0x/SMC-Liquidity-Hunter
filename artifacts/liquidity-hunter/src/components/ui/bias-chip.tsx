@@ -1,12 +1,13 @@
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { biasLabel } from "@/lib/smc-display";
 
 interface BiasChipProps {
   bias: string;
 }
 
 /**
- * Colored badge chip for bullish / bearish / neutral bias.
- * Uses the design-system bullish / destructive / primary tokens.
+ * 表示 看涨 / 看跌 / 中性 偏好的彩色徽标。
+ * 使用设计系统的 bullish / destructive / primary 颜色变量。
  */
 export function BiasChip({ bias }: BiasChipProps) {
   const isBull = bias === "bullish";
@@ -31,7 +32,7 @@ export function BiasChip({ bias }: BiasChipProps) {
       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border text-[10px] font-bold uppercase tracking-wider ${color} ${bg}`}
     >
       <Icon className="w-2.5 h-2.5" />
-      {bias}
+      {biasLabel(bias)}
     </span>
   );
 }

@@ -27,7 +27,7 @@ export interface TradeLedgerEntry {
 
 export class TradeLedgerService {
   /**
-   * Log a trade signal to the database.
+   * 把交易信号记入数据库。
    */
   async logSignal(
     signal: UnifiedTradeSignal,
@@ -64,7 +64,7 @@ export class TradeLedgerService {
   }
 
   /**
-   * Record an outcome for a previously logged signal.
+   * 为之前记入的信号记录结果。
    */
   async recordOutcome(
     signalId: string,
@@ -89,7 +89,7 @@ export class TradeLedgerService {
   }
 
   /**
-   * Get signals by asset class.
+   * 按资产类别查询信号。
    */
   async getSignalsByAsset(assetClass: string, limit = 50) {
     return db
@@ -101,7 +101,7 @@ export class TradeLedgerService {
   }
 
   /**
-   * Get signals by setup type.
+   * 按形态类型查询信号。
    */
   async getSignalsBySetup(setupType: string, limit = 50) {
     return db
@@ -113,7 +113,7 @@ export class TradeLedgerService {
   }
 
   /**
-   * Get signals by symbol.
+   * 按品种查询信号。
    */
   async getSignalsBySymbol(symbol: string, limit = 50) {
     return db
@@ -125,7 +125,7 @@ export class TradeLedgerService {
   }
 
   /**
-   * Get signals by market regime.
+   * 按市场状态查询信号。
    */
   async getSignalsByRegime(regime: string, limit = 50) {
     return db
@@ -139,7 +139,7 @@ export class TradeLedgerService {
   }
 
   /**
-   * Get signals without an outcome (pending).
+   * 查询尚无结果的信号（待定）。
    */
   async getPendingSignals(limit = 50) {
     return db
@@ -151,7 +151,7 @@ export class TradeLedgerService {
   }
 
   /**
-   * Get all signals with optional filters.
+   * 查询全部信号，支持可选筛选条件。
    */
   async querySignals(filters: {
     asset?: string;

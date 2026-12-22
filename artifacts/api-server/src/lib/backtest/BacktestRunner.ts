@@ -17,7 +17,7 @@ import {
 import { TradeLedgerService } from "../services/TradeLedgerService.js";
 import { PerformanceMatrixService } from "../services/PerformanceMatrixService.js";
 
-// ─── Types ───
+// ─── 类型 ───
 
 export interface BacktestConfig {
   assetClass: AssetClass;
@@ -42,7 +42,7 @@ export interface BacktestResult {
   candleCount: number;
 }
 
-// ─── Yahoo symbol helpers ───
+// ─── Yahoo 品种辅助函数 ───
 
 function toYahooSymbol(symbol: string, assetClass: AssetClass): string {
   switch (assetClass) {
@@ -57,13 +57,13 @@ function toYahooSymbol(symbol: string, assetClass: AssetClass): string {
   }
 }
 
-// ─── Market type helper ───
+// ─── 市场类型辅助函数 ───
 
 function toMarket(assetClass: AssetClass): "crypto" | "forex" {
   return assetClass === AssetClass.CRYPTO ? "crypto" : "forex";
 }
 
-// ─── Backtest Runner ───
+// ─── 回测运行器 ───
 
 export class BacktestRunner {
   private signalGenerator: SignalGenerator;
@@ -77,7 +77,7 @@ export class BacktestRunner {
   }
 
   /**
-   * Fetch real historical candles from Yahoo Finance.
+   * 从 Yahoo Finance 拉取真实历史 K 线。
    */
   async fetchHistoricalData(
     symbol: string,
@@ -92,15 +92,14 @@ export class BacktestRunner {
   }
 
   /**
-   * Run a backtest on real historical data.
+   * 在真实历史数据上运行回测。
    *
-   * Strategy:
-   *  1. Fetch all historical candles from Yahoo Finance
-   *  2. For each sliding window of the data, run the SMC engine as if we
-   *     were at that point in time
-   *  3. Generate signals from setups detected in each window
-   *  4. Simulate outcomes using the candles that come AFTER the window
-   *  5. Log everything to the trade ledger
+   * 策略：
+   *  1. 从 Yahoo Finance 拉取全部历史 K 线
+   *  2. 对数据的每个滑动窗口，假装我们正处于那个时间点，运行 SMC 引擎
+   *  3. 根据每个窗口检测到的形态生成信号
+   *  4. 用窗口之后出现的 K 线模拟结果
+   *  5. 把所有内容记入交易台账
    */
   async runBacktest(config: BacktestConfig): Promise<BacktestResult> {
     const candles = await this.fetchHistoricalData(
@@ -134,7 +133,7 @@ export class BacktestRunner {
       const window = candles.slice(i, i + windowSize);
       const futureBars = candles.slice(i + windowSize, i + windowSize + futureBarsNeeded);
 
-      // ── Run SMC engine on this window ──
+      // ── 在这个窗口上运行 SMC 引擎 ──
       const report = buildReport(
         window,
         config.displaySymbol,
@@ -143,20 +142,20 @@ export class BacktestRunner {
         { dailyCandles: window.slice(-60) }
       );
 
-      // ── Generate signal from the report ──
+      // ── 根据报告生成信号 ──
       const signal = this.signalGenerator.generateFromReport(report, market, {
         source: "BACKTEST",
       });
 
       if (!signal) continue;
 
-      // ── Simulate outcome from future bars ──
+      // ── 用后续柱模拟结果 ──
       const entryPrice = signal.entry_price;
       const stopLoss = signal.stop_loss;
       const takeProfit = signal.take_profit;
       let outcome: typeof signal.outcome = undefined;
 
-      // Determine direction: if take_profit > entry_price, it's a long
+      // 判断方向：take_profit > entry_price 即为做多
       const isLong = takeProfit > entryPrice;
 
       for (let j = 0; j < futureBars.length; j++) {
@@ -190,7 +189,7 @@ export class BacktestRunner {
             break;
           }
         } else {
-          // Short trade: stop_loss is above entry, take_profit is below
+          // 做空：stop_loss 在入场价上方，take_profit 在下方
           if (bar.high >= stopLoss) {
             outcome = {
               actual_entry_price: entryPrice,
@@ -220,7 +219,7 @@ export class BacktestRunner {
         }
       }
 
-      // If no SL/TP hit, use last bar close
+      // 若既未触及止损也未触及止盈，使用最后一根柱的收盘价
       if (!outcome) {
         const lastBar = futureBars[futureBars.length - 1];
         const pnl = isLong ? lastBar.close - entryPrice : entryPrice - lastBar.close;
@@ -240,13 +239,13 @@ export class BacktestRunner {
       signals.push(signal);
     }
 
-    // ── Log all signals ──
+    // ── 记录全部信号 ──
     console.log(`   Logging ${signals.length} signals to ledger...`);
     for (const signal of signals) {
       await this.ledgerService.logSignal(signal, "REVIEW");
     }
 
-    // ── Calculate metrics ──
+    // ── 计算指标 ──
     const winningSignals = signals.filter((s) => s.outcome?.win).length;
     const losingSignals = signals.filter((s) => s.outcome && !s.outcome.win).length;
     const metrics = this.matrixService.calculateMetrics(
@@ -266,7 +265,7 @@ export class BacktestRunner {
   }
 
   /**
-   * Run backtests across multiple assets/timeframes and rebuild the matrix.
+   * 跨多资产/多周期运行回测并重建矩阵。
    */
   async runMultiAssetBacktest(
     testCases: BacktestConfig[]

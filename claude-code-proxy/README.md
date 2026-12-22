@@ -1,111 +1,111 @@
-# Claude Code Proxy
+# Claude Code Proxy（Claude Code 代理）
 
-A proxy server that enables **Claude Code** to work with OpenAI-compatible API providers. Convert Claude API requests to OpenAI API calls, allowing you to use various LLM providers through the Claude Code CLI.
+一个代理服务，让 **Claude Code** 能够使用 OpenAI 兼容的 API 提供商。它把 Claude API 请求转换为 OpenAI API 调用，让你能通过 Claude Code CLI 使用多种大模型提供商。
 
 ![Claude Code Proxy](demo.png)
 
-## Features
+## 特性
 
-- **Full Claude API Compatibility**: Complete `/v1/messages` endpoint support
-- **Multiple Provider Support**: OpenAI, Azure OpenAI, local models (Ollama), and any OpenAI-compatible API
-- **Smart Model Mapping**: Configure BIG and SMALL models via environment variables
-- **Function Calling**: Complete tool use support with proper conversion
-- **Streaming Responses**: Real-time SSE streaming support
-- **Image Support**: Base64 encoded image input
-- **Custom Headers**: Automatic injection of custom HTTP headers for API requests
-- **Error Handling**: Comprehensive error handling and logging
+- **完整兼容 Claude API**：完整支持 `/v1/messages` 端点
+- **多提供商支持**：OpenAI、Azure OpenAI、本地模型（Ollama）以及任意 OpenAI 兼容 API
+- **智能模型映射**：通过环境变量配置 BIG 和 SMALL 模型
+- **函数调用**：完整支持工具使用并正确转换
+- **流式响应**：实时 SSE 流式支持
+- **图像支持**：Base64 编码图像输入
+- **自定义请求头**：自动为 API 请求注入自定义 HTTP 请求头
+- **错误处理**：完善的错误处理与日志
 
-## Quick Start
+## 快速开始
 
-### 1. Install Dependencies
+### 1. 安装依赖
 
 ```bash
-# Using UV (recommended)
+# 使用 UV（推荐）
 uv sync
 
-# Or using pip
+# 或使用 pip
 pip install -r requirements.txt
 ```
 
-### 2. Configure
+### 2. 配置
 
 ```bash
 cp .env.example .env
-# Edit .env and add your API configuration
-# Note: Environment variables are automatically loaded from .env file
+# 编辑 .env 填入你的 API 配置
+# 注意：环境变量会自动从 .env 文件加载
 ```
 
-### 3. Start Server
+### 3. 启动服务
 
 ```bash
-# Direct run
+# 直接运行
 python start_proxy.py
 
-# Or with UV
+# 或使用 UV
 uv run claude-code-proxy
 
-# Or with docker compose
+# 或使用 docker compose
 docker compose up -d
 ```
 
-### 4. Use with Claude Code
+### 4. 配合 Claude Code 使用
 
 ```bash
-# If ANTHROPIC_API_KEY is not set in the proxy:
+# 如果代理中未设置 ANTHROPIC_API_KEY：
 ANTHROPIC_BASE_URL=http://localhost:8082 ANTHROPIC_API_KEY="any-value" claude
 
-# If ANTHROPIC_API_KEY is set in the proxy:
+# 如果代理中设置了 ANTHROPIC_API_KEY：
 ANTHROPIC_BASE_URL=http://localhost:8082 ANTHROPIC_API_KEY="exact-matching-key" claude
 ```
 
-## Configuration
+## 配置
 
-The application automatically loads environment variables from a `.env` file in the project root using `python-dotenv`. You can also set environment variables directly in your shell.
+应用通过 `python-dotenv` 自动从项目根目录的 `.env` 文件加载环境变量。也可以直接在 shell 中设置环境变量。
 
-### Environment Variables
+### 环境变量
 
-**Required:**
+**必需：**
 
-- `OPENAI_API_KEY` - Your API key for the target provider
+- `OPENAI_API_KEY` —— 目标提供商的 API 密钥
 
-**Security:**
+**安全：**
 
-- `ANTHROPIC_API_KEY` - Expected Anthropic API key for client validation
-  - If set, clients must provide this exact API key to access the proxy
-  - If not set, any API key will be accepted
+- `ANTHROPIC_API_KEY` —— 用于客户端校验的预期 Anthropic API 密钥
+  - 若设置，客户端必须提供完全一致的 API 密钥才能访问代理
+  - 若不设置，任意 API 密钥都会被接受
 
-**Model Configuration:**
+**模型配置：**
 
-- `BIG_MODEL` - Model for Claude opus requests (default: `gpt-4o`)
-- `MIDDLE_MODEL` - Model for Claude opus requests (default: `gpt-4o`)
-- `SMALL_MODEL` - Model for Claude haiku requests (default: `gpt-4o-mini`)
+- `BIG_MODEL` —— Claude opus 请求使用的模型（默认：`gpt-4o`）
+- `MIDDLE_MODEL` —— Claude opus 请求使用的模型（默认：`gpt-4o`）
+- `SMALL_MODEL` —— Claude haiku 请求使用的模型（默认：`gpt-4o-mini`）
 
-**API Configuration:**
+**API 配置：**
 
-- `OPENAI_BASE_URL` - API base URL (default: `https://api.openai.com/v1`)
+- `OPENAI_BASE_URL` —— API 基础 URL（默认：`https://api.openai.com/v1`）
 
-**Server Settings:**
+**服务设置：**
 
-- `HOST` - Server host (default: `0.0.0.0`)
-- `PORT` - Server port (default: `8082`)
-- `LOG_LEVEL` - Logging level (default: `WARNING`)
+- `HOST` —— 服务主机（默认：`0.0.0.0`）
+- `PORT` —— 服务端口（默认：`8082`）
+- `LOG_LEVEL` —— 日志级别（默认：`WARNING`）
 
-**Performance:**
+**性能：**
 
-- `MAX_TOKENS_LIMIT` - Token limit (default: `4096`)
-- `REQUEST_TIMEOUT` - Request timeout in seconds (default: `90`)
+- `MAX_TOKENS_LIMIT` —— token 上限（默认：`4096`）
+- `REQUEST_TIMEOUT` —— 请求超时秒数（默认：`90`）
 
-**Custom Headers:**
+**自定义请求头：**
 
-- `CUSTOM_HEADER_*` - Custom headers for API requests (e.g., `CUSTOM_HEADER_ACCEPT`, `CUSTOM_HEADER_AUTHORIZATION`)
-  - Uncomment in `.env` file to enable custom headers
+- `CUSTOM_HEADER_*` —— API 请求的自定义请求头（如 `CUSTOM_HEADER_ACCEPT`、`CUSTOM_HEADER_AUTHORIZATION`）
+  - 在 `.env` 文件中取消注释即可启用
 
-### Custom Headers Configuration
+### 自定义请求头配置
 
-Add custom headers to your API requests by setting environment variables with the `CUSTOM_HEADER_` prefix:
+通过设置带 `CUSTOM_HEADER_` 前缀的环境变量，为 API 请求添加自定义请求头：
 
 ```bash
-# Uncomment to enable custom headers
+# 取消注释以启用自定义请求头
 # CUSTOM_HEADER_ACCEPT="application/jsonstream"
 # CUSTOM_HEADER_CONTENT_TYPE="application/json"
 # CUSTOM_HEADER_USER_AGENT="your-app/1.0.0"
@@ -118,53 +118,53 @@ Add custom headers to your API requests by setting environment variables with th
 # CUSTOM_HEADER_X_SESSION_ID="session-456"
 ```
 
-### Header Conversion Rules
+### 请求头转换规则
 
-Environment variables with the `CUSTOM_HEADER_` prefix are automatically converted to HTTP headers:
+带 `CUSTOM_HEADER_` 前缀的环境变量会自动转换为 HTTP 请求头：
 
-- Environment variable: `CUSTOM_HEADER_ACCEPT`
-- HTTP Header: `ACCEPT`
+- 环境变量：`CUSTOM_HEADER_ACCEPT`
+- HTTP 请求头：`ACCEPT`
 
-- Environment variable: `CUSTOM_HEADER_X_API_KEY`
-- HTTP Header: `X-API-KEY`
+- 环境变量：`CUSTOM_HEADER_X_API_KEY`
+- HTTP 请求头：`X-API-KEY`
 
-- Environment variable: `CUSTOM_HEADER_AUTHORIZATION`
-- HTTP Header: `AUTHORIZATION`
+- 环境变量：`CUSTOM_HEADER_AUTHORIZATION`
+- HTTP 请求头：`AUTHORIZATION`
 
-### Supported Header Types
+### 支持的请求头类型
 
-- **Content Type**: `ACCEPT`, `CONTENT-TYPE`
-- **Authentication**: `AUTHORIZATION`, `X-API-KEY`
-- **Client Identification**: `USER-AGENT`, `X-CLIENT-ID`, `X-CLIENT-VERSION`
-- **Tracking**: `X-REQUEST-ID`, `X-TRACE-ID`, `X-SESSION-ID`
+- **内容类型**：`ACCEPT`、`CONTENT-TYPE`
+- **鉴权**：`AUTHORIZATION`、`X-API-KEY`
+- **客户端标识**：`USER-AGENT`、`X-CLIENT-ID`、`X-CLIENT-VERSION`
+- **追踪**：`X-REQUEST-ID`、`X-TRACE-ID`、`X-SESSION-ID`
 
-### Usage Example
+### 使用示例
 
 ```bash
-# Basic configuration
+# 基础配置
 OPENAI_API_KEY="sk-your-openai-api-key-here"
 OPENAI_BASE_URL="https://api.openai.com/v1"
 
-# Enable custom headers (uncomment as needed)
+# 启用自定义请求头（按需取消注释）
 CUSTOM_HEADER_ACCEPT="application/jsonstream"
 CUSTOM_HEADER_CONTENT_TYPE="application/json"
 CUSTOM_HEADER_USER_AGENT="my-app/1.0.0"
 CUSTOM_HEADER_AUTHORIZATION="Bearer my-token"
 ```
 
-The proxy will automatically include these headers in all API requests to the target LLM provider.
+代理会自动把这些请求头加入发往目标大模型提供商的所有 API 请求。
 
-### Model Mapping
+### 模型映射
 
-The proxy maps Claude model requests to your configured models:
+代理把你请求的 Claude 模型映射到配置的模型：
 
-| Claude Request                 | Mapped To     | Environment Variable   |
+| Claude 请求 | 映射到 | 环境变量 |
 | ------------------------------ | ------------- | ---------------------- |
-| Models with "haiku"            | `SMALL_MODEL` | Default: `gpt-4o-mini` |
-| Models with "sonnet"           | `MIDDLE_MODEL`| Default: `BIG_MODEL`   |
-| Models with "opus"             | `BIG_MODEL`   | Default: `gpt-4o`      |
+| 含 "haiku" 的模型 | `SMALL_MODEL` | 默认：`gpt-4o-mini` |
+| 含 "sonnet" 的模型 | `MIDDLE_MODEL`| 默认：`BIG_MODEL` |
+| 含 "opus" 的模型 | `BIG_MODEL` | 默认：`gpt-4o` |
 
-### Provider Examples
+### 提供商示例
 
 #### OpenAI
 
@@ -186,23 +186,23 @@ MIDDLE_MODEL="gpt-4"
 SMALL_MODEL="gpt-35-turbo"
 ```
 
-#### Local Models (Ollama)
+#### 本地模型（Ollama）
 
 ```bash
-OPENAI_API_KEY="dummy-key"  # Required but can be dummy
+OPENAI_API_KEY="dummy-key"  # 必填，但可以是随便的值
 OPENAI_BASE_URL="http://localhost:11434/v1"
 BIG_MODEL="llama3.1:70b"
 MIDDLE_MODEL="llama3.1:70b"
 SMALL_MODEL="llama3.1:8b"
 ```
 
-#### Other Providers
+#### 其他提供商
 
-Any OpenAI-compatible API can be used by setting the appropriate `OPENAI_BASE_URL`.
+设置合适的 `OPENAI_BASE_URL` 即可使用任意 OpenAI 兼容 API。
 
-## Usage Examples
+## 使用示例
 
-### Basic Chat
+### 基础对话
 
 ```python
 import httpx
@@ -210,7 +210,7 @@ import httpx
 response = httpx.post(
     "http://localhost:8082/v1/messages",
     json={
-        "model": "claude-3-5-sonnet-20241022",  # Maps to MIDDLE_MODEL
+        "model": "claude-3-5-sonnet-20241022",  # 映射到 MIDDLE_MODEL
         "max_tokens": 100,
         "messages": [
             {"role": "user", "content": "Hello!"}
@@ -219,71 +219,71 @@ response = httpx.post(
 )
 ```
 
-## Integration with Claude Code
+## 与 Claude Code 集成
 
-This proxy is designed to work seamlessly with Claude Code CLI:
+本代理专为与 Claude Code CLI 无缝配合而设计：
 
 ```bash
-# Start the proxy
+# 启动代理
 python start_proxy.py
 
-# Use Claude Code with the proxy
+# 让 Claude Code 使用代理
 ANTHROPIC_BASE_URL=http://localhost:8082 claude
 
-# Or set permanently
+# 或永久设置
 export ANTHROPIC_BASE_URL=http://localhost:8082
 claude
 ```
 
-## Testing
+## 测试
 
-Test proxy functionality:
+测试代理功能：
 
 ```bash
-# Run comprehensive tests
+# 运行完整测试
 python src/test_claude_to_openai.py
 ```
 
-## Development
+## 开发
 
-### Using UV
+### 使用 UV
 
 ```bash
-# Install dependencies
+# 安装依赖
 uv sync
 
-# Run server
+# 运行服务
 uv run claude-code-proxy
 
-# Format code
+# 格式化代码
 uv run black src/
 uv run isort src/
 
-# Type checking
+# 类型检查
 uv run mypy src/
 ```
 
-### Project Structure
+### 项目结构
 
 ```
 claude-code-proxy/
 ├── src/
-│   ├── main.py                     # Main server
-│   ├── test_claude_to_openai.py    # Tests
-│   └── [other modules...]
-├── start_proxy.py                  # Startup script
-├── .env.example                    # Config template
-└── README.md                       # This file
+│   ├── main.py                     # 主服务
+│   ├── test_claude_to_openai.py    # 测试
+│   └── [其他模块...]
+├── start_proxy.py                  # 启动脚本
+├── .env.example                    # 配置模板
+└── README.md                       # 本文件
 ```
 
-## Performance
+## 性能
 
-- **Async/await** for high concurrency
-- **Connection pooling** for efficiency
-- **Streaming support** for real-time responses
-- **Configurable timeouts** and retries
-- **Smart error handling** with detailed logging
+- **异步/await** 支撑高并发
+- **连接池** 提升效率
+- **流式支持** 实时响应
+- **可配置超时** 与重试
+- **智能错误处理** 与详细日志
 
-## License
+## 许可证
 
 MIT License

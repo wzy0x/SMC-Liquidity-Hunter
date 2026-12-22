@@ -2,24 +2,24 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { UnifiedTradeSignal } from "../services/SignalGenerator.js";
 
-// ─── Shared helpers ──────────────────────────────────────────────────────────
+// ─── 共享辅助函数 ────────────────────────────────────────────────────────────
 
 /**
- * Derive trade side (BUY/SELL) from a signal's price structure.
+ * 根据信号的价格结构推导交易方向（BUY/SELL）。
  *
- * UnifiedTradeSignal has no explicit `side` field — direction is encoded in
- * the relationship between take_profit and entry_price:
- *   - take_profit > entry_price  → BUY  (long — profit above entry)
- *   - take_profit < entry_price  → SELL (short — profit below entry)
+ * UnifiedTradeSignal 没有显式的 `side` 字段 —— 方向编码在
+ * take_profit 与 entry_price 的关系里：
+ *   - take_profit > entry_price  → BUY  （做多 —— 盈利在入场价上方）
+ *   - take_profit < entry_price  → SELL （做空 —— 盈利在入场价下方）
  *
- * This replaces the old MockBrokerAdapter heuristic `entry_price > 0` which
- * was always true (prices are never negative) and always returned BUY.
+ * 它取代了旧 MockBrokerAdapter 中 `entry_price > 0` 的启发式判断 ——
+ * 该条件恒为真（价格永远非负），因此永远返回 BUY。
  */
 export function deriveSide(signal: UnifiedTradeSignal): "BUY" | "SELL" {
   return signal.take_profit > signal.entry_price ? "BUY" : "SELL";
 }
 
-// ─── Interfaces ───
+// ─── 接口 ───
 
 export interface BrokerAdapter {
   name: string;
@@ -70,7 +70,7 @@ export interface OrderStatus {
   filled_qty?: number;
 }
 
-// ─── Mock Broker Adapter (file-based) ───
+// ─── 模拟券商适配器（基于文件） ───
 
 const DATA_DIR = path.resolve(
   process.cwd(),
@@ -109,7 +109,7 @@ export class MockBrokerAdapter implements BrokerAdapter {
       fs.writeFileSync(this.balanceFile, JSON.stringify(defaultBalance, null, 2));
     }
 
-    // Create empty order files if they don't exist
+    // 若订单文件不存在则创建空文件
     if (!fs.existsSync(this.pendingOrdersPath)) {
       fs.writeFileSync(this.pendingOrdersPath, "");
     }
@@ -221,7 +221,7 @@ export class MockBrokerAdapter implements BrokerAdapter {
   }
 }
 
-// ─── Execution Manager ───
+// ─── 执行管理器 ───
 
 export class ExecutionManager {
   private broker: BrokerAdapter;

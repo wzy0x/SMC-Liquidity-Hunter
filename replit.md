@@ -1,45 +1,45 @@
-# [Project name]
+# [项目名称]
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+_把上面的标题替换为项目名称，并把这一行替换为一句描述本应用为用户做什么的话。_
 
-## Run & Operate
+## 运行与操作
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- `pnpm --filter @workspace/api-server run dev` —— 启动 API 服务（端口 5000）
+- `pnpm run typecheck` —— 对所有包做完整类型检查
+- `pnpm run build` —— 类型检查 + 构建所有包
+- `pnpm --filter @workspace/api-spec run codegen` —— 根据 OpenAPI 规范重新生成 API hooks 与 Zod 模式
+- `pnpm --filter @workspace/db run push` —— 推送数据库模式变更（仅开发用）
+- 必需环境变量：`DATABASE_URL` —— Postgres 连接串
 
-## Stack
+## 技术栈
 
-- pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- pnpm workspaces、Node.js 24、TypeScript 5.9
+- API：Express 5
+- 数据库：PostgreSQL + Drizzle ORM
+- 校验：Zod（`zod/v4`）、`drizzle-zod`
+- API 代码生成：Orval（根据 OpenAPI 规范）
+- 构建：esbuild（CJS 打包）
 
-## Where things live
+## 目录导览
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+_开发过程中逐步补充 —— 简短的仓库地图，加上数据库模式、API 契约、主题文件等的权威来源文件指引。_
 
-## Architecture decisions
+## 架构决策
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+_开发过程中逐步补充 —— 读者无法从代码推断出的非显而易见选择（3-5 条）。_
 
-## Product
+## 产品
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+_功能具备后，描述本应用面向用户的高层能力。_
 
-## User preferences
+## 用户偏好
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+_开发过程中逐步补充 —— 值得跨会话记住的明确用户指令。_
 
-## Gotchas
+## 注意事项
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+_开发过程中逐步补充 —— 容易踩的坑、"永远先做 X 再做 Y"之类的规则。_
 
-## Pointers
+## 参考指引
 
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+- 工作区结构、TypeScript 配置与包详情见 `pnpm-workspace` skill

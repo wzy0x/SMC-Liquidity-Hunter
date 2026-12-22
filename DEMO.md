@@ -1,105 +1,89 @@
-# Demo Guide — SMC Pulse Predict
+# 演示指南 — SMC Pulse Predict
 
-Step-by-step instructions to run the app end-to-end for a hackathon demo.
-Target time-to-demo: **under 2 minutes** once dependencies are installed.
+端到端运行应用的分步说明，用于黑客松演示。
+依赖装好后的目标演示准备时间：**2 分钟以内**。
 
-> The app degrades gracefully with missing config — it boots with **only
-> `PORT` set**. Without a database the Analytics page shows empty states
-> (no crash); without an LLM key the AI endpoints report "not configured".
-> So you can demo the dashboard + chart + real-time pipeline even before
-> wiring Postgres or vLLM.
+> 应用在缺少配置时会优雅降级 —— **只设置 `PORT`** 也能启动。
+> 没有数据库时分析页显示空状态（不会崩溃）；没有大模型密钥时 AI 接口返回"未配置"。
+> 所以即使还没接 Postgres 或 vLLM，你也能演示仪表盘 + 图表 + 实时管线。
 
-## Prerequisites
+## 前置条件
 
-- Node.js 22+, pnpm 9 (`corepack enable && corepack prepare pnpm@9 --activate`)
-- (Optional) a Postgres instance — only for the trade ledger / performance matrix
-- (Optional) a vLLM server or `FIREWORKS_API_KEY` — only for the AI agents
+- Node.js 22+，pnpm 9（`corepack enable && corepack prepare pnpm@9 --activate`）
+- （可选）Postgres 实例 —— 仅用于交易台账 / 绩效矩阵
+- （可选）vLLM 服务或 `FIREWORKS_API_KEY` —— 仅用于 AI 智能体
 
-## 1. Configure env
+## 1. 配置环境变量
 
 ```bash
 cp .env.example .env
-# Defaults are fine for a no-DB, no-key dashboard demo.
-# To enable AI: set LLM_PROVIDER + LLM_BASE_URL (or FIREWORKS_API_KEY).
-# To enable the ledger: set DATABASE_URL.
+# 无数据库、无密钥的仪表盘演示用默认值即可。
+# 要启用 AI：设置 LLM_PROVIDER + LLM_BASE_URL（或 FIREWORKS_API_KEY）。
+# 要启用台账：设置 DATABASE_URL。
 ```
 
-## 2. Install + build
+## 2. 安装 + 构建
 
 ```bash
 pnpm install
-pnpm --filter @workspace/db run build        # builds the db package
-pnpm --filter @workspace/api-zod run build   # builds the zod schemas
+pnpm --filter @workspace/db run build        # 构建 db 包
+pnpm --filter @workspace/api-zod run build   # 构建 zod 模式
 pnpm --filter @workspace/api-server run build
 ```
 
-## 3. Start the API server
+## 3. 启动 API 服务
 
 ```bash
 pnpm --filter @workspace/api-server run start
-# → Server listening on http://localhost:3001
-# → MCP server on http://localhost:3002/mcp
-# → Binance WS connected (live BTC candles streaming)
+# → 服务监听在 http://localhost:3001
+# → MCP 服务在 http://localhost:3002/mcp
+# → Binance WS 已连接（实时 BTC K 线流）
 ```
 
-Smoke check:
+快速检查：
 
 ```bash
 curl http://localhost:3001/api/healthz     # {"status":"ok"}
-curl http://localhost:3001/api/symbols     # gzip-compressed JSON
+curl http://localhost:3001/api/symbols     # gzip 压缩的 JSON
 curl http://localhost:3001/api/analysis/crypto?symbol=BTCUSDT&timeframe=1h
 ```
 
-## 4. Start the frontend
+## 4. 启动前端
 
 ```bash
 pnpm --filter @workspace/liquidity-hunter run dev
 # → http://localhost:5173
 ```
 
-## 5. The demo flow (3 minutes)
+## 5. 演示流程（3 分钟）
 
-1. Open `http://localhost:5173` → **Dashboard** loads with live BTC data and a
-   pulsing **LIVE** badge (real Binance WS price).
-2. **CRYPTO → BTC/USDT → INTRADAY** → watch the timeframe cascade: H4 sets
-   direction, H1 confirms, M15 triggers. The ConfluenceCard shows how many TFs
-   agree.
-3. Tap any timeframe card → **Intelligence Sheet** opens: market overview,
-   daily bias with evidence, liquidity map (BSL/SSL pools), order blocks with
-   confidence, FVGs, PD array, draw targets, and a derived trade setup
-   (entry/SL/TP/R:R).
-4. Tap **CHART** → candlestick chart with SMC overlays drawn on a canvas
-   (order blocks, FVG boxes, BOS/CHoCH lines, PD premium/discount zones,
-   session bands, SMT markers).
-5. **AI Market Briefing** (if LLM configured) → streams a structured read of
-   the current report; ask a follow-up question in the chat box.
-6. Open the **Agent Pipeline** tab → watch the 4 agents stream in sequence
-   (Structure → Liquidity → FVG → Confluence); the Confluence agent
-   synthesizes the prior three.
-7. `/analytics` → trade ledger + performance matrix (empty states if no DB;
-   seeded data if DB configured). Generate a signal live.
-8. `/broker` → broker status, account, REVIEW/LIVE mode switch (LIVE is
-   gated behind an explicit confirm).
+1. 打开 `http://localhost:5173` → **仪表盘**加载实时 BTC 数据，显示脉冲的 **LIVE** 徽标（真实的 Binance WS 价格）。
+2. **CRYPTO → BTC/USDT → INTRADAY** → 观察周期级联：H4 定方向、H1 确认、M15 触发。ConfluenceCard 显示有多少周期一致。
+3. 点击任意周期卡片 → 打开**情报面板**：市场总览、带证据的日线偏好、流动性地图（BSL/SSL 池）、带置信度的订单块、FVG、PD 阵列、目标位，以及推导出的交易方案（入场/止损/止盈/盈亏比）。
+4. 点击 **CHART** → 带 SMC 叠加层的 K 线图，全部绘制在画布上（订单块、FVG 矩形、BOS/CHoCH 线、PD 溢价/折价区域、时段色带、SMT 标记）。
+5. **AI 市场简报**（若已配置大模型）→ 流式输出当前报告的结构化解读；在聊天框里追问。
+6. 打开**智能体流水线**标签 → 观看 4 个智能体依次流式输出（结构 → 流动性 → FVG → 共振）；共振智能体综合前三个的结果。
+7. `/analytics` → 交易台账 + 绩效矩阵（无数据库时为空状态；配置后有种子数据）。实时生成一个信号。
+8. `/broker` → 券商状态、账户、REVIEW/LIVE 模式切换（切到 LIVE 需要显式确认）。
 
-## AMD / vLLM demo (if you have an MI300X VM)
+## AMD / vLLM 演示（如果你有 MI300X 虚拟机）
 
 ```bash
 cd deploy/amd-developer-cloud
-cp .env.amd .env   # fill HF_TOKEN, optionally FIREWORKS_API_KEY
+cp .env.amd .env   # 填写 HF_TOKEN，可选填 FIREWORKS_API_KEY
 docker compose up -d
-# vllm (MI300X, Gemma 4) → healthy
-# api (LLM_PROVIDER=amd) → routes agent inference to vllm:8000
-# db, frontend → healthy
+# vllm（MI300X，Gemma 4）→ 健康
+# api（LLM_PROVIDER=amd）→ 把智能体推理路由到 vllm:8000
+# db、frontend → 健康
 ```
 
-Then the AI Market Briefing and agent endpoints run on **local Gemma 4
-inference** — no external API calls.
+之后 AI 市场简报和智能体接口就运行在**本地 Gemma 4 推理**上 —— 无任何外部 API 调用。
 
-## Troubleshooting
+## 故障排查
 
-| Symptom | Cause / fix |
+| 现象 | 原因 / 解决办法 |
 |---|---|
-| Dashboard loads but AI says "not configured" | No LLM key and no vLLM reachable. Set `FIREWORKS_API_KEY` or start vLLM with `LLM_PROVIDER=amd`. |
-| `/analytics` shows empty states | No `DATABASE_URL`. Expected — set it to populate the ledger, or run `pnpm --filter @workspace/api-server run generate-demo-backtest` to seed demo data. |
-| No live price / "LIVE" badge absent | Binance WS endpoint blocked. The server auto-fails over US → global; check network. Forex always works (Yahoo polling). |
-| Forex "Pro Chart" button missing | TradingView widget is crypto-only; the lightweight-charts ChartView still works for forex. |
+| 仪表盘能加载但 AI 显示"未配置" | 没有大模型密钥且 vLLM 不可达。设置 `FIREWORKS_API_KEY` 或以 `LLM_PROVIDER=amd` 启动 vLLM |
+| `/analytics` 显示空状态 | 没有 `DATABASE_URL`。属正常现象 —— 设置后即可写入台账，或运行 `pnpm --filter @workspace/api-server run generate-demo-backtest` 生成演示数据 |
+| 没有实时价格 / 没有 "LIVE" 徽标 | Binance WS 端点被屏蔽。服务会自动从 US 回退到全球站；检查网络。外汇始终可用（Yahoo 轮询） |
+| 外汇没有 "Pro Chart" 按钮 | TradingView 组件仅支持加密货币；lightweight-charts 的 ChartView 对外汇仍然可用 |

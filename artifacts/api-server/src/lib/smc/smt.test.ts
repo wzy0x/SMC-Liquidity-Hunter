@@ -1,7 +1,7 @@
 /**
- * Unit tests for the ICT SMT Divergence analyzer.
+ * ICT SMT 背离分析器的单元测试。
  *
- * Run with:
+ * 运行方式：
  *   npx tsx artifacts/api-server/src/lib/smc/smt.test.ts
  */
 
@@ -26,24 +26,24 @@ function c(time: number, o: number, h: number, l: number, cl: number, vol = 1000
 }
 
 /**
- * Build candles where each pivot bar is an unambiguous, single-bar extreme.
- * Each "cycle" is 12 bars: 10 flat bars + 1 pivot bar + 1 gap bar.
- * All flat bars have a persistent, tiny range so they never compete with
- * the pivot bars in the SMT lookback window.
+ * 构造每根摆动柱都是明确单柱极值的 K 线。
+ * 每个“周期”为 12 根柱：10 根横盘 + 1 根摆动柱 + 1 根间隔柱。
+ * 所有横盘柱都保持极小区间，因此永远不会在 SMT 回看窗口中
+ * 与摆动柱竞争。
  */
 function buildHHSequence(highs: number[], t0: number): Candle[] {
   const candles: Candle[] = [];
   let t = t0;
   for (const h of highs) {
-    // 5 flat bars (tight range, low highs)
+    // 5 根横盘柱（区间窄、高点低）
     for (let i = 0; i < 5; i++) {
       candles.push(c(t, 95, 96, 94, 95.5));
       t += 3600;
     }
-    // 1 clear HH — the ONLY bar with a high this tall in the ±5 window
+    // 1 根清晰 HH —— ±5 窗口内唯一高点这么高的柱
     candles.push(c(t, h - 2, h, h - 4, h - 1));
     t += 3600;
-    // 6 more flat bars
+    // 再 6 根横盘柱
     for (let i = 0; i < 6; i++) {
       candles.push(c(t, 95, 96, 94, 95.5));
       t += 3600;
@@ -53,8 +53,8 @@ function buildHHSequence(highs: number[], t0: number): Candle[] {
 }
 
 /**
- * Correlated that FAILS to make new highs (bearish SMT setup).
- * Pivot bar stays at the same high level each time.
+ * 未能创新高的关联品种（看跌 SMT 形态）。
+ * 摆动柱每次保持相同的高点水平。
  */
 function buildFailedHHSequence(highs: number[], t0: number): Candle[] {
   const candles: Candle[] = [];
@@ -64,7 +64,7 @@ function buildFailedHHSequence(highs: number[], t0: number): Candle[] {
       candles.push(c(t, 95, 96, 94, 95.5));
       t += 3600;
     }
-    // High stays FLAT (doesn't increase)
+    // 高点保持水平（不升高）
     candles.push(c(t, h - 2, 100, h - 4, h - 1)); // peak always 100
     t += 3600;
     for (let i = 0; i < 6; i++) {
@@ -76,7 +76,7 @@ function buildFailedHHSequence(highs: number[], t0: number): Candle[] {
 }
 
 /**
- * Primary making lower lows (bullish SMT).
+ * 主品种形成更低低点（看涨 SMT）。
  */
 function buildLLSequence(lows: number[], t0: number): Candle[] {
   const candles: Candle[] = [];
@@ -86,7 +86,7 @@ function buildLLSequence(lows: number[], t0: number): Candle[] {
       candles.push(c(t, 195, 196, 194, 195.5));
       t += 3600;
     }
-    // Clear LL — only bar with this low in the window
+    // 清晰 LL —— 窗口内唯一低点这么低的柱
     candles.push(c(t, lo + 2, lo + 4, lo, lo + 1));
     t += 3600;
     for (let i = 0; i < 6; i++) {
@@ -98,7 +98,7 @@ function buildLLSequence(lows: number[], t0: number): Candle[] {
 }
 
 /**
- * Correlated that FAILS to make new lows (bullish SMT setup).
+ * 未能创新低的关联品种（看涨 SMT 形态）。
  */
 function buildFailedLLSequence(lows: number[], t0: number): Candle[] {
   const candles: Candle[] = [];
@@ -108,7 +108,7 @@ function buildFailedLLSequence(lows: number[], t0: number): Candle[] {
       candles.push(c(t, 195, 196, 194, 195.5));
       t += 3600;
     }
-    // Low stays FLAT
+    // 低点保持水平
     candles.push(c(t, 192, 194, 190, 191)); // low always 190
     t += 3600;
     for (let i = 0; i < 6; i++) {
@@ -119,14 +119,14 @@ function buildFailedLLSequence(lows: number[], t0: number): Candle[] {
   return candles;
 }
 
-// ── Test runner ────────────────────────────────────────────────────────────────
+// ── 测试运行器 ────────────────────────────────────────────────────────────────
 
 async function run() {
   console.log("SMT Divergence analyzer test\n");
 
   const t0 = 1700000000;
 
-  // ── 1. Bearish SMT: primary makes HH, correlated fails ────────────────────
+  // ── 1. 看跌 SMT：主品种创新高，关联品种未确认 ────────────────────
   console.log("1. Bearish SMT (primary HH, correlated fails)");
   const primHigh = buildHHSequence([105, 115, 125], t0);
   const corrFail = buildFailedHHSequence([105, 115, 125], t0 + 100);
@@ -137,7 +137,7 @@ async function run() {
   assert(bearishSmt.primarySymbol === "ES", "primarySymbol ES");
   assert(bearishSmt.correlatedSymbol === "NQ", "correlatedSymbol NQ");
 
-  // ── 2. Bullish SMT: primary makes LL, correlated holds ────────────────────
+  // ── 2. 看涨 SMT：主品种创新低，关联品种守住 ────────────────────
   console.log("\n2. Bullish SMT (primary LL, correlated holds)");
   const primLow = buildLLSequence([185, 175, 165], t0);
   const corrHold = buildFailedLLSequence([185, 175, 165], t0 + 100);
@@ -146,7 +146,7 @@ async function run() {
   assert(bullishSmt.detected === true, "bullish SMT detected");
   assert(bullishSmt.type === "bullish_smt", `type is bullish_smt (got: ${bullishSmt.type})`);
 
-  // ── 3. No SMT when both move in sync ──────────────────────────────────────
+  // ── 3. 两者同步波动时无 SMT ──────────────────────────────────────
   console.log("\n3. No SMT when both move in sync");
   const bothHH = buildHHSequence([105, 115, 125], t0);
   const alsoHH = buildHHSequence([105, 115, 125], t0 + 100);
@@ -156,7 +156,7 @@ async function run() {
   assert(noSmt.type === null, "type is null");
   assert(noSmt.confidence === 0, "confidence is 0");
 
-  // ── 4. Short dataset → no divergence ──────────────────────────────────────
+  // ── 4. 短数据集 → no divergence ──────────────────────────────────────
   console.log("\n4. Short dataset (< 20 bars)");
   const short: Candle[] = [];
   for (let i = 0; i < 10; i++) {
@@ -167,26 +167,26 @@ async function run() {
   assert(shortSmt.type === null, "type is null");
   assert(shortSmt.confidence === 0, "confidence is 0");
 
-  // ── 5. Symbol passthrough on no-detection ─────────────────────────────────
+  // ── 5. 未检测到时的品种透传 ─────────────────────────────────
   console.log("\n5. Symbol passthrough");
   assert(noSmt.primarySymbol === "ES", "primarySymbol present on no-detect");
   assert(noSmt.correlatedSymbol === "NQ", "correlatedSymbol present on no-detect");
 
-  // ── 6. Confidence bounds [0, 0.92] ────────────────────────────────────────
+  // ── 6. 置信度边界 [0, 0.92] ────────────────────────────────────────
   console.log("\n6. Confidence bounds");
   assert(bearishSmt.confidence > 0.45, `bearish conf > 0.45: ${bearishSmt.confidence.toFixed(3)}`);
   assert(bearishSmt.confidence <= 0.92, `bearish conf ≤ 0.92: ${bearishSmt.confidence.toFixed(3)}`);
   assert(bullishSmt.confidence > 0.45, `bullish conf > 0.45: ${bullishSmt.confidence.toFixed(3)}`);
   assert(bullishSmt.confidence <= 0.92, `bullish conf ≤ 0.92: ${bullishSmt.confidence.toFixed(3)}`);
 
-  // ── 7. Time field set ─────────────────────────────────────────────────────
+  // ── 7. 时间字段已设置 ─────────────────────────────────────────────────────
   console.log("\n7. Time field");
   assert(bearishSmt.time !== null && bearishSmt.time > 0,
     `bearish SMT time: ${bearishSmt.time}`);
   assert(bullishSmt.time !== null && bullishSmt.time > 0,
     `bullish SMT time: ${bullishSmt.time}`);
 
-  // ── Summary ───────────────────────────────────────────────────────────────
+  // ── 汇总 ───────────────────────────────────────────────────────────────
   console.log(`\n${"─".repeat(50)}`);
   console.log(`${passed} passed, ${failed} failed`);
   if (failed > 0) process.exitCode = 1;

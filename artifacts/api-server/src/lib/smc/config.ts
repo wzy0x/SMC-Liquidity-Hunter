@@ -12,7 +12,7 @@ export const SMC_CONFIG = {
     forex: 0,
   } as Record<string, number>,
 
-  /* Per-timeframe pivot lookback — shorter TFs need tighter pivots */
+  /* 各周期的摆动点回看长度 —— 周期越短，摆动点需要越紧凑 */
   pivotLookbackPerTf: {
     "1m":  2,
     "5m":  2,
@@ -23,7 +23,7 @@ export const SMC_CONFIG = {
     "1w":  5,
   } as Record<string, number>,
 
-  /* Per-timeframe ATR period — shorter TFs react faster */
+  /* 各周期的 ATR 周期 —— 周期越短，反应越快 */
   atrPeriodPerTf: {
     "1m":  6,
     "5m":  8,
@@ -34,7 +34,7 @@ export const SMC_CONFIG = {
     "1w":  14,
   } as Record<string, number>,
 
-  /* Per-timeframe minimum touches for a liquidity pool to count */
+  /* 流动性池被计入所需的各周期最小触碰次数 */
   minTouchesPerTf: {
     "1m":  1,
     "5m":  1,

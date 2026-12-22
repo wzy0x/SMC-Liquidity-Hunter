@@ -7,23 +7,23 @@ import { forexWs } from "../lib/realtime/forex-ws.js";
 
 const router: IRouter = Router();
 
-// All timeframes the platform supports — used as default subscription set
+// 平台支持的全部周期 —— 用作默认订阅集合
 const ALL_TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1d", "1w"];
 
-// Crypto symbols available for real-time streaming (Binance supports these)
+// 可用于实时流的加密货币品种（Binance 支持这些）
 const CRYPTO_SYMBOLS = new Set([
   "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT",
   "ADAUSDT", "DOGEUSDT", "AVAXUSDT", "DOTUSDT", "LINKUSDT",
 ]);
 
-// Forex symbols available for real-time streaming (Finnhub/Yahoo supported)
+// 可用于实时流的外汇品种（Finnhub/Yahoo 支持）
 const FOREX_SYMBOLS = new Set([
   "EURUSD=X", "GBPUSD=X", "USDJPY=X", "AUDUSD=X", "USDCAD=X",
   "USDCHF=X", "NZDUSD=X", "EURJPY=X", "GBPJPY=X", "XAUUSD=X",
 ]);
 
 // ── GET /api/stream/status ──────────────────────────────────────────────────────
-// MUST be registered before /stream/:symbol to avoid "status" being captured as :symbol
+// 必须注册在 /stream/:symbol 之前，否则 "status" 会被当成 :symbol 捕获
 
 router.get("/stream/status", (_req: Request, res: Response): void => {
   res.json({
@@ -47,7 +47,7 @@ router.get("/stream/:symbol", (req: Request, res: Response): void => {
     return;
   }
 
-  // Parse requested timeframes (comma-separated), default to all
+  // 解析请求的周期（逗号分隔），默认全部
   const timeframes = tfsParam
     ? tfsParam.split(",").map((t) => t.trim()).filter((t) => ALL_TIMEFRAMES.includes(t))
     : [...ALL_TIMEFRAMES];
@@ -57,14 +57,14 @@ router.get("/stream/:symbol", (req: Request, res: Response): void => {
     return;
   }
 
-  // Subscribe to the appropriate real-time source for this symbol
+  // 为该品种订阅对应的实时数据源
   if (CRYPTO_SYMBOLS.has(symbol)) {
     binanceWs.subscribe(symbol, timeframes);
   } else if (FOREX_SYMBOLS.has(symbol)) {
     forexWs.subscribe(symbol, timeframes);
   }
 
-  // Register SSE client — this sets headers and starts the stream
+  // 注册 SSE 客户端 —— 这一步会设置响应头并开始推流
   sseManager.addClient(res, symbol, timeframes);
 });
 

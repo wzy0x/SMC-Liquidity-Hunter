@@ -1,86 +1,86 @@
-# AI System — SMC Pulse Predict
+# AI 系统 — SMC Pulse Predict
 
-## Overview
+## 概述
 
-The AI layer provides two modes of interaction, both powered by **Fireworks AI** (DeepSeek V4 Pro) via an OpenAI-compatible streaming API. Neither mode requires pre-training — the model is grounded entirely by injecting the live `SmcReport` into the system prompt at request time.
+AI 层提供两种交互模式，均由 **Fireworks AI**（DeepSeek V4 Pro）通过 OpenAI 兼容的流式 API 驱动。两种模式都不需要预训练 —— 模型完全靠请求时把实时 `SmcReport` 注入系统提示词来获得上下文。
 
 ---
 
-## Model
+## 模型
 
-| Property | Value |
+| 属性 | 取值 |
 |---|---|
-| Provider | Fireworks AI |
-| Model | `accounts/fireworks/models/deepseek-v4-pro` |
-| Context | Live SmcReport injected per request |
-| Streaming | Server-Sent Events (SSE) — token-by-token |
-| Auth | `FIREWORKS_API_KEY` environment secret |
-| Base URL | `https://api.fireworks.ai/inference/v1` |
+| 提供商 | Fireworks AI |
+| 模型 | `accounts/fireworks/models/deepseek-v4-pro` |
+| 上下文 | 每次请求注入实时 SmcReport |
+| 流式 | Server-Sent Events（SSE）—— 逐 token |
+| 鉴权 | `FIREWORKS_API_KEY` 环境密钥 |
+| 基础 URL | `https://api.fireworks.ai/inference/v1` |
 
 ---
 
-## System Prompt Construction
+## 系统提示词构建
 
-Every request builds a fresh system prompt from the current `SmcReport`. The prompt is structured as a strict-format market brief:
+每次请求都会根据当前 `SmcReport` 构建一份全新的系统提示词。提示词采用严格格式的市场简报（下为内容示例，实际代码发送的是英文版）：
 
 ```
-You are an expert SMC/ICT analyst embedded in "SMC Pulse Predict".
+你是嵌入在 "SMC Pulse Predict" 中的 SMC/ICT 专家分析师。
 
-CURRENT MARKET CONTEXT:
-- Symbol: BTCUSDT (crypto)
-- Timeframe: 4h
-- Current Price: 59740.37
+当前市场上下文：
+- 品种：BTCUSDT（加密货币）
+- 周期：4h
+- 当前价格：59740.37
 
-MARKET STRUCTURE:
-- Trend: bearish | Bias: bearish | Confidence: 72%
-- Recent Breaks: CHoCH bearish @ 61200, BOS bearish @ 60100
+市场结构：
+- 趋势：看跌 | 偏好：看跌 | 置信度：72%
+- 最近突破：看跌 CHoCH @ 61200，看跌 BOS @ 60100
 
-DAILY BIAS:
-- bearish | Strength: 68% | Consecutive: 7 days
+日线偏好：
+- 看跌 | 强度：68% | 连续：7 天
 
-LIQUIDITY MAP:
-- Nearest BSL: BSL @ 65549.94 (score 0.81)
-- Nearest SSL: SSL @ 59093.99 (score 0.94)
-- Active Pools: BSL @ 65549 (3x), SSL @ 59093 (4x) ...
+流动性地图：
+- 最近 BSL：BSL @ 65549.94（评分 0.81）
+- 最近 SSL：SSL @ 59093.99（评分 0.94）
+- 活跃池：BSL @ 65549（3 次），SSL @ 59093（4 次）...
 
-ORDER BLOCKS (Live/Unmitigated):
-- bearish OB 61400→60800 +FVG
+订单块（有效/未消耗）：
+- 看跌 OB 61400→60800 +FVG
 
-FAIR VALUE GAPS (Unfilled):
-- bearish FVG 60800–61200 (12% filled)
+公允价值缺口（未回补）：
+- 看跌 FVG 60800–61200（已回补 12%）
 
-PD ARRAY:
-- Current Position: premium
-- Equilibrium: 62321.00
-- Dealing Range (4h): 58900 – 65550
+PD 阵列：
+- 当前位置：溢价
+- 均衡位：62321.00
+- 交易区间（4h）：58900 – 65550
 
-SMT DIVERGENCE:
-- DETECTED — bearish_smt (74% confidence) between BTCUSDT / ETHUSDT
+SMT 背离：
+- 已检测到 —— 看跌 SMT（置信度 74%），BTCUSDT / ETHUSDT 之间
 
-TOP DRAW ON LIQUIDITY TARGETS:
-- Sell-side Liquidity @ 59093.99000 (score 1.42)
+首要流动性目标：
+- 卖方流动性 @ 59093.99000（评分 1.42）
 
-INSTRUCTIONS:
-- Answer as a focused SMC/ICT analyst...
+指令：
+- 以专注的 SMC/ICT 分析师身份回答……
 ```
 
-Key design decisions:
-- **Numeric grounding**: All prices and percentages are injected literally — the model cannot hallucinate levels because it reads them directly
-- **Strict role framing**: The model is told it is embedded within the specific application, reinforcing it will not give financial advice or go off-topic
-- **SMC vocabulary enforcement**: The system prompt uses SMC terminology throughout, which steers the model's language output to match the UI's vocabulary
+关键设计决策：
+- **数值锚定**：所有价格和百分比都按字面注入 —— 模型无法凭空编造价位，因为它直接读取这些数值
+- **严格的角色设定**：明确告知模型它嵌入在特定应用中，强化其不提供财务建议、不跑题
+- **SMC 术语约束**：系统提示词通篇使用 SMC 术语，引导模型的输出用语与界面词汇保持一致
 
 ---
 
-## Mode 1 — Streaming Q&A (`/api/agents/ask`)
+## 模式 1 —— 流式问答（`/api/agents/ask`）
 
-### Purpose
-Contextual question-answering where the user can type any question and get a live SMC-analyst response grounded in the current timeframe's report.
+### 用途
+上下文感知的问答：用户可输入任意问题，得到基于当前周期报告的实时 SMC 分析师回答。
 
-### Request
+### 请求
 ```json
 POST /api/agents/ask
 {
-  "question": "Where is the most likely draw on liquidity?",
+  "question": "最可能的流动性目标在哪里？",
   "report": { ...SmcReport },
   "history": [
     { "role": "user", "content": "..." },
@@ -89,46 +89,46 @@ POST /api/agents/ask
 }
 ```
 
-### Conversation History
-The last 8 turns of history are prepended before the current question. This enables follow-up questions ("and what would invalidate that?") without re-stating context.
+### 对话历史
+当前问题之前会附上最近 8 轮历史。这样就能追问（"那什么会推翻这个判断？"）而无需重述上下文。
 
-### Streaming Flow
+### 流式流程
 ```
-1. Response headers set: Content-Type: text/event-stream
-2. fetch() → Fireworks SSE stream opens
-3. Server reads chunks → re-emits as SSE:
+1. 设置响应头：Content-Type: text/event-stream
+2. fetch() → 打开 Fireworks SSE 流
+3. 服务端读取分块 → 重新以 SSE 发出：
    data: {"content": "The "}
    data: {"content": "nearest "}
    data: {"content": "draw..."}
-4. Stream ends:
+4. 流结束：
    data: {"done": true}
 ```
 
-### Frontend (`AgentChat.tsx`)
-- Uses `EventSource` / `fetch` with `ReadableStream`
-- Appends delta tokens to `assistantContent` state in real-time
-- Scrolls to bottom on each token
+### 前端（`AgentChat.tsx`）
+- 使用 `EventSource` / `fetch` + `ReadableStream`
+- 把增量 token 实时追加到 `assistantContent` 状态
+- 每个 token 到达时滚动到底部
 
-### Token Budget
-- `max_tokens: 1024` — allows thorough answers without runaway responses
+### Token 预算
+- `max_tokens: 1024` —— 允许详尽回答而不至于失控
 
 ---
 
-## Mode 2 — Sequential Multi-Agent Pipeline (`/api/agents/pipeline`)
+## 模式 2 —— 顺序多智能体流水线（`/api/agents/pipeline`）
 
-### Purpose
-A structured 4-agent analysis that runs sequentially, each agent specialising in one aspect of the SMC analysis. Triggered when the user taps the **SMT** indicator on a TF card.
+### 用途
+结构化的 4 智能体顺序分析，每个智能体专精 SMC 分析的一个方面。用户点击某个周期卡片上的 **SMT** 指示时触发。
 
-### Agents
+### 智能体
 
-| Agent | Focus | Prompt Summary |
+| 智能体 | 关注点 | 提示词摘要 |
 |---|---|---|
-| **Structure Agent** | Market structure | Who controls the market, last MSS/BOS, what the bias implies |
-| **Liquidity Agent** | Liquidity map | Where BSL/SSL rests, which is more likely hunted, why |
-| **FVG Agent** | Imbalances | Most important unfilled FVG, rebalance vs continuation gap |
-| **Confluence Agent** | Synthesis | Highest-probability draw, confirming factors, invalidation level |
+| **结构智能体** | 市场结构 | 谁在掌控市场、最近一次 MSS/BOS、偏好意味着什么 |
+| **流动性智能体** | 流动性地图 | BSL/SSL 在哪里、哪个更可能被猎杀、为什么 |
+| **FVG 智能体** | 失衡区 | 最重要的未回补 FVG、回补型缺口还是延续型缺口 |
+| **共振智能体** | 综合 | 最高概率目标、确认因子、失效位 |
 
-### Pipeline SSE Protocol
+### 流水线 SSE 协议
 ```
 data: {"agent": "Structure Agent", "type": "start"}
 data: {"agent": "Structure Agent", "type": "delta", "content": "Bears "}
@@ -139,70 +139,67 @@ data: {"agent": "Liquidity Agent", "type": "start"}
 data: {"type": "pipeline_done"}
 ```
 
-### Frontend (`AgentPipeline.tsx`)
-- Renders each agent as a labelled panel
-- Streams tokens into the correct agent panel in real-time
-- Shows a pulsing indicator while the current agent is streaming
+### 前端（`AgentPipeline.tsx`）
+- 每个智能体渲染为一个带标题的面板
+- 把 token 实时流入对应智能体的面板
+- 当前智能体流式输出时显示脉冲指示
 
-### Token Budget
-- `max_tokens: 512` per agent — encourages concise 2–4 sentence outputs
+### Token 预算
+- 每个智能体 `max_tokens: 512` —— 鼓励 2–4 句的简洁输出
 
 ---
 
-## Agent Roles & Reasoning Flow
+## 智能体角色与推理流程
 
 ```
-Structure Agent
-  Reads: structure.bias, structure.breaks, structure.trend, structure.confidence
-  Output: "Bears made a confirmed BOS at 60,100 following a CHoCH at 61,200.
-           The 72% confidence bearish bias points to the SSL at 59,094 as
-           the next institutional draw."
+结构智能体
+  读取：structure.bias、structure.breaks、structure.trend、structure.confidence
+  输出："空头在 61,200 的 CHoCH 之后于 60,100 完成了确认性 BOS。
+         72% 置信度的看跌偏好指向 59,094 的 SSL 是下一个机构目标。"
 
       ↓
 
-Liquidity Agent
-  Reads: liquidity.nearestBSL, nearestSSL, pools
-  Output: "SSL at 59,094 has been touched 4 times and sits below a tight
-           consolidation. BSL at 65,550 is unlikely to be reached before
-           a sweep of SSL given the bearish HTF bias."
+流动性智能体
+  读取：liquidity.nearestBSL、nearestSSL、pools
+  输出："59,094 的 SSL 已被触碰 4 次，位于一个紧致整理区下方。
+         在当前看跌高周期偏好下，65,550 的 BSL 不太可能在
+         扫掉 SSL 之前被触及。"
 
       ↓
 
-FVG Agent
-  Reads: fvg[] filtered to fillFraction < 0.5
-  Output: "The bearish FVG at 60,800–61,200 (12% filled) acts as a
-           resistance zone. Price is unlikely to close this gap before
-           continuing south — it serves as a bearish continuation gap."
+FVG 智能体
+  读取：fvg[]（过滤出 fillFraction < 0.5）
+  输出："60,800–61,200 的看跌 FVG（已回补 12%）构成阻力区。
+         价格在继续下行之前不太可能先回补这个缺口 —— 它是看跌延续型缺口。"
 
       ↓
 
-Confluence Agent
-  Reads: all of the above (same system prompt)
-  Output: "The highest-probability draw is SSL at 59,094 — confirmed by
-           bearish structure, premium PD positioning, SMT divergence, and
-           an unmitigated bearish OB above current price. Invalidation: a
-           reclaim and BOS above 61,400 would negate the bearish thesis."
+共振智能体
+  读取：以上全部（同一份系统提示词）
+  输出："最高概率目标是 59,094 的 SSL —— 得到看跌结构、溢价 PD 位置、
+         SMT 背离以及当前价格上方未消耗看跌 OB 的共同确认。
+         失效条件：重新收复并 BOS 站上 61,400 将否定看跌观点。"
 ```
 
 ---
 
-## Context Construction
+## 上下文构建
 
-The `buildSystemPrompt()` function transforms the `SmcReport` into the text brief. Key transformation steps:
+`buildSystemPrompt()` 函数把 `SmcReport` 转换为文本简报。关键转换步骤：
 
-1. **Filter active data**: Only unmitigated OBs, unfilled FVGs (< 50%), unswept pools
-2. **Slice for brevity**: Top 5 OBs, 5 FVGs, 8 liquidity pools, last 3 structure breaks
-3. **Humanise numbers**: Scores formatted to 2 decimal places, confidence as %
-4. **Conditional sections**: SMT section only appears if `smt.detected = true`
-5. **Sorted targets**: `draw[]` already sorted by confluenceBoost score before injection
+1. **过滤活跃数据**：仅保留未消耗的 OB、未回补的 FVG（< 50%）、未扫的池
+2. **截断以保持简洁**：前 5 个 OB、5 个 FVG、8 个流动性池、最近 3 次结构突破
+3. **数字人性化**：评分保留 2 位小数，置信度转百分比
+4. **条件区块**：仅当 `smt.detected = true` 时出现 SMT 区块
+5. **已排序目标**：`draw[]` 在注入前已按 confluenceBoost 评分排序
 
 ---
 
-## Future AI Roadmap
+## 未来 AI 路线图
 
-- **Streaming narrative generation**: Replace the deterministic `buildMarketNarrative()` with a lighter AI call for richer narrative output
-- **Multi-TF synthesis agent**: An agent that reads all 7 timeframe reports simultaneously and generates a top-down cascade narrative
-- **Entry refinement agent**: Given a setup, proposes specific entry, SL, and TP levels based on OB proximal and liquidity distances
-- **Invalidation tracker**: Monitors live price against the AI-stated invalidation levels and fires alerts
-- **Fine-tuned SMC model**: A smaller model fine-tuned specifically on ICT educational material for lower latency and cost
-- **RAG over ICT corpus**: Attach a retrieval system so the agent can cite specific ICT concepts with their definitions
+- **流式叙事生成**：用更轻量的 AI 调用替代确定性的 `buildMarketNarrative()`，输出更丰富的叙事
+- **多周期综合智能体**：同时读取全部 7 个周期报告，生成自上而下的级联叙事
+- **入场细化智能体**：给定形态后，根据 OB 近端与流动性距离提出具体入场、止损、止盈位
+- **失效跟踪器**：监控实时价格与 AI 给出的失效位，触发提醒
+- **微调 SMC 模型**：基于 ICT 教学材料微调的更小模型，降低延迟与成本
+- **基于 ICT 语料的 RAG**：接入检索系统，让智能体能引用具体 ICT 概念及其定义

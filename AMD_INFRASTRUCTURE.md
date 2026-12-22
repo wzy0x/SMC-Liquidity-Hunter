@@ -1,120 +1,88 @@
-# How SMC Liquidity Hunter Uses AMD Developer Cloud
+# SMC Liquidity Hunter 如何使用 AMD Developer Cloud
 
-> **Status (July 2026):** The vLLM-on-ROCm deployment described here has been
-> **run end-to-end on real AMD Developer Cloud hardware** with an MI300X GPU.
-> The agent inference pipeline (`LLM_PROVIDER=amd`) served Gemma 4 26B
-> via `deploy/amd-developer-cloud/docker-compose.yml` successfully — SMC
-> analysis, multi-agent pipeline, and MCP tool-calling all validated on the
-> live deployment. The **vision-language chart analysis** described below as
-> "Planned" is **not yet implemented** — it is scoped future work, not
-> shipped code. Everything else in this document reflects code that exists
-> in the repo today.
+> **状态（2026 年 7 月）：** 本文描述的 vLLM-on-ROCm 部署已在**真实的 AMD Developer Cloud 硬件**上使用 MI300X GPU **端到端跑通**。
+> 智能体推理管线（`LLM_PROVIDER=amd`）通过 `deploy/amd-developer-cloud/docker-compose.yml` 成功提供 Gemma 4 26B 推理 —— SMC 分析、多智能体流水线、MCP 工具调用均在线上部署中验证通过。
+> 下文中标为"计划中"的**视觉语言图表分析**目前**尚未实现** —— 它是已定范围的未来工作，不是已交付的代码。本文档其余内容都对应仓库中今天已存在的代码。
 
-## Architecture
+## 架构
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                   React Frontend (Vite)                       │
+│                   React 前端（Vite）                          │
 │  Dashboard · ChartView · IntelligenceSheet · Analytics        │
-│  AI Market Briefing (streams from /api/agents/ask)            │
+│  AI Market Briefing（从 /api/agents/ask 流式获取）             │
 └──────────────────────────────────────────────────────────┬────┘
                            │ HTTP REST + SSE
 ┌──────────────────────────▼──────────────────────────────────┐
-│              Express 5 API Server                             │
+│              Express 5 API 服务                               │
 │  /api/analysis/*  /api/agents/*  /api/agents/ask-mcp          │
-│  /api/ledger/*  /api/stream/:symbol (SSE)  /api/healthz       │
+│  /api/ledger/*  /api/stream/:symbol（SSE）  /api/healthz       │
 │  ┌──────────────────────────────────────────────────────┐    │
-│  │  LLM Provider Abstraction (lib/llm/provider.ts)      │    │
-│  │  OpenAI-compatible /v1/chat/completions              │    │
+│  │  大模型提供商抽象（lib/llm/provider.ts）               │    │
+│  │  OpenAI 兼容的 /v1/chat/completions                   │    │
 │  │  resolveLlmConfig() → amd | fireworks | openai       │    │
 │  └──────────────────────┬───────────────────────────────┘    │
 └──────────────────────────│───────────────────────────────────┘
-                           │ HTTP (OpenAI-compatible)
+                           │ HTTP（OpenAI 兼容）
 ┌──────────────────────────▼──────────────────────────────────┐
-│              AMD Developer Cloud VM                           │
+│              AMD Developer Cloud 虚拟机                        │
 │  ┌──────────────────────────────────────────────────────┐    │
-│  │  AMD Instinct™ MI300X (192 GB HBM3)                   │    │
+│  │  AMD Instinct™ MI300X（192 GB HBM3）                  │    │
 │  │                                                       │    │
 │  │  ┌─────────────────────────────────────┐              │    │
-│  │  │  vLLM Server (port 8000)            │              │    │
+│  │  │  vLLM 服务（端口 8000）              │              │    │
 │  │  │  ┌─────────────────────────────┐    │              │    │
-│  │  │  │  google/gemma-4-26B-A4B-it  │    │  Agent       │    │
-│  │  │  │  (SMC analysis + Q&A,       │    │  model       │    │
-│  │  │  │   native tool-calling)      │    │              │    │
+│  │  │  │  google/gemma-4-26B-A4B-it  │    │  智能体      │    │
+│  │  │  │  （SMC 分析 + 问答，          │    │  模型        │    │
+│  │  │  │   原生工具调用）              │    │              │    │
 │  │  │  └─────────────────────────────┘    │              │    │
 │  │  └─────────────────────────────────────┘              │    │
 │  │                                                       │    │
-│  │  ROCm · vLLM (vllm-openai-rocm)                        │    │
+│  │  ROCm · vLLM（vllm-openai-rocm）                       │    │
 │  └──────────────────────────────────────────────────────┘    │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-## AMD Infrastructure Touchpoints
+## AMD 基础设施接入点
 
-### 1. AI Agent Inference on MI300X (implemented)
+### 1. MI300X 上的 AI 智能体推理（已实现）
 
-**What it does:** The SMC analyst agents — the free-form Q&A endpoint
-(`/api/agents/ask`), the 4-stage analysis pipeline (`/api/agents/pipeline`),
-and the MCP tool-calling agent (`/api/agents/ask-mcp`) — route their LLM
-calls to a self-hosted vLLM instance running Gemma 4 26B (A4B) on the
-MI300X. This replaces per-token Fireworks API spend with local inference.
+**作用：** SMC 分析师智能体 —— 自由问答端点（`/api/agents/ask`）、4 阶段分析流水线（`/api/agents/pipeline`）以及 MCP 工具调用智能体（`/api/agents/ask-mcp`）—— 把大模型调用路由到 MI300X 上自托管的 vLLM 实例（运行 Gemma 4 26B A4B）。用本地推理替代按 token 计费的 Fireworks API 支出。
 
-**AMD hardware used:** 1× AMD Instinct™ MI300X (192 GB HBM3), ROCm,
-`vllm/vllm-openai-rocm`.
+**使用的 AMD 硬件：** 1× AMD Instinct™ MI300X（192 GB HBM3）、ROCm、`vllm/vllm-openai-rocm`。
 
-**Model:** `google/gemma-4-26B-A4B-it`, launched with
-`--tool-call-parser gemma4 --reasoning-parser gemma4 --enable-auto-tool-choice`
-so Gemma's native function-calling drives the MCP agent's tool selection.
+**模型：** `google/gemma-4-26B-A4B-it`，启动参数
+`--tool-call-parser gemma4 --reasoning-parser gemma4 --enable-auto-tool-choice`，
+让 Gemma 的原生函数调用驱动 MCP 智能体的工具选择。
 
-**Why MI300X:** Gemma 4 26B is a Mixture-of-Experts model; the 192 GB HBM3
-gives ample headroom for weights + KV cache at high `--gpu-memory-utilization`,
-and lets a single card serve the model without tensor-parallel sharding.
+**为什么选 MI300X：** Gemma 4 26B 是混合专家（MoE）模型；192 GB HBM3 为权重 + KV 缓存提供了充足余量（可设较高的 `--gpu-memory-utilization`），并且单卡即可服务该模型，无需张量并行切分。
 
-**Relevant files (all exist):**
-- `artifacts/api-server/src/lib/llm/provider.ts` — multi-provider abstraction; `amd` case points at `http://vllm:8000/v1`
-- `artifacts/api-server/src/routes/agents.ts` — `/agents/ask` + `/agents/pipeline` call the resolved provider
-- `artifacts/api-server/src/routes/agents-mcp.ts` — MCP tool-calling agent via the same provider
-- `deploy/amd-developer-cloud/docker-compose.yml` — `vllm` service with ROCm device passthrough, Gemma 4 parsers, weight caching
+**相关文件（均已存在）：**
+- `artifacts/api-server/src/lib/llm/provider.ts` —— 多提供商抽象；`amd` 分支指向 `http://vllm:8000/v1`
+- `artifacts/api-server/src/routes/agents.ts` —— `/agents/ask` + `/agents/pipeline` 调用解析出的提供商
+- `artifacts/api-server/src/routes/agents-mcp.ts` —— 通过同一提供商运行的 MCP 工具调用智能体
+- `deploy/amd-developer-cloud/docker-compose.yml` —— `vllm` 服务，含 ROCm 设备透传、Gemma 4 解析器、权重缓存
 
-### 2. Real-Time SMC Engine (no GPU required — runs on the API host)
+### 2. 实时 SMC 引擎（无需 GPU —— 运行在 API 主机上）
 
-The deterministic SMC engine (`artifacts/api-server/src/lib/smc/*`) and the
-real-time pipeline (Binance WebSocket → candle store → analysis bridge → SSE)
-run on the API server's CPU. They are the grounding layer the agents reason
-over — the GPU is used only for the LLM inference above, not for the engine.
-This separation keeps GPU utilization tied to actual agent queries.
+确定性的 SMC 引擎（`artifacts/api-server/src/lib/smc/*`）和实时管线（Binance WebSocket → K 线存储 → 分析桥 → SSE）运行在 API 服务器的 CPU 上。它们是智能体进行推理的锚定层 —— GPU 只用于上面的大模型推理，不用于引擎。这种分离让 GPU 利用率与实际智能体查询挂钩。
 
-### 3. Vision-Language Chart Analysis (PLANNED — NOT YET IMPLEMENTED)
+### 3. 视觉语言图表分析（计划中 —— 尚未实现）
 
-> **Not built.** No `lib/ml/` directory, no `/api/vision/analyze` route, no
-> `analyze_chart_image` MCP tool, and no chart-screenshot pipeline exist in
-> the codebase today. This section documents the *scoped future work* for a
-> multimodal Track-3 extension; it is not part of the current submission.
+> **未开发。** 当前代码库中不存在 `lib/ml/` 目录，没有 `/api/vision/analyze` 路由，没有 `analyze_chart_image` MCP 工具，也没有图表截图管线。本节记录的是多模态赛道 3 扩展的*已定范围未来工作*，不属于本次提交。
 
-**What it would do:** A user clicks "AI Vision" on a chart → ChartView
-renders a high-res candlestick screenshot → base64-encoded → sent to a
-vision-language model (e.g. Qwen2.5-VL) on the MI300X → returns structured
-SMC analysis, which is compared against the deterministic engine for
-consensus.
+**它将会做什么：** 用户在图表上点击 "AI Vision" → ChartView 渲染高分辨率 K 线截图 → base64 编码 → 发送到 MI300X 上的视觉语言模型（如 Qwen2.5-VL）→ 返回结构化 SMC 分析，并与确定性引擎的结果对比以达成共识。
 
-**Why MI300X would matter here:** The 192 GB HBM3 could hold a vision model
-(~14 GB BF16) concurrently with the agent model, processing full-resolution
-chart screenshots without tiling, and leave headroom for both workloads at
-once.
+**为什么这里 MI300X 有价值：** 192 GB HBM3 可以同时容纳视觉模型（约 14 GB BF16）和智能体模型，处理全分辨率图表截图无需切块，并为两类工作负载同时留有余量。
 
-**What would need to be built:** a `lib/ml/vllm-client.ts`, a
-`lib/ml/chart-vision.ts` screenshot pipeline, an `analyze_chart_image` MCP
-tool, a `POST /api/vision/analyze` route, a ChartView screenshot capture
-path, and an export/training-data script. None of these exist yet.
+**需要开发的内容：** `lib/ml/vllm-client.ts`、`lib/ml/chart-vision.ts` 截图管线、`analyze_chart_image` MCP 工具、`POST /api/vision/analyze` 路由、ChartView 截图捕获路径，以及导出/训练数据脚本。这些目前都不存在。
 
-## ROCm / vLLM deployment (configured)
+## ROCm / vLLM 部署（已配置）
 
-The canonical deployment is Docker Compose (`deploy/amd-developer-cloud/`),
-not the bare `docker run` below — but the flags are equivalent and useful
-for understanding what the compose file sets up:
+标准部署方式是 Docker Compose（`deploy/amd-developer-cloud/`），而不是下面的裸 `docker run` —— 但两者参数等价，有助于理解 compose 文件配置了什么：
 
 ```bash
-# Equivalent to the `vllm` service in deploy/amd-developer-cloud/docker-compose.yml
+# 等价于 deploy/amd-developer-cloud/docker-compose.yml 中的 `vllm` 服务
 docker run --rm -d \
     --device=/dev/kfd --device=/dev/dri \
     --group-add video --cap-add=SYS_PTRACE --ipc=host \
@@ -133,32 +101,28 @@ docker run --rm -d \
     --enable-auto-tool-choice --trust-remote-code --enforce-eager
 ```
 
-Notes:
-- `--enforce-eager` is used for ROCm compatibility (no CUDA graphs).
-- `--trust-remote-code` is required because Gemma 4 ships custom modeling
-  code; this is a supply-chain consideration documented in the compose file.
-- `vllm-cache` + `hf-cache` volumes persist the Gemma 4 weights across
-  restarts so the model does not re-download (~30 s cold-start avoided).
+说明：
+- `--enforce-eager` 用于 ROCm 兼容性（不使用 CUDA graphs）。
+- 需要 `--trust-remote-code`，因为 Gemma 4 自带自定义建模代码；这是 compose 文件中记录过的供应链考量。
+- `vllm-cache` + `hf-cache` 卷在重启后保留 Gemma 4 权重，模型无需重新下载（省去约 30 秒冷启动）。
 
-## Model Memory Budget (Single MI300X — 192 GB HBM3)
+## 模型显存预算（单张 MI300X —— 192 GB HBM3）
 
-| Model | Precision | VRAM (approx) | Use Case | Status |
+| 模型 | 精度 | 显存（约） | 用途 | 状态 |
 |---|---|---|---|---|
-| `google/gemma-4-26B-A4B-it` | auto/BF16 | headroom well within 192 GB | AI agent pipeline + Q&A | **Configured** |
-| Vision-language model (e.g. Qwen2.5-VL-7B) | BF16 | ~14 GB | Chart screenshot → SMC analysis | **Planned, not built** |
+| `google/gemma-4-26B-A4B-it` | auto/BF16 | 远低于 192 GB | AI 智能体流水线 + 问答 | **已配置** |
+| 视觉语言模型（如 Qwen2.5-VL-7B） | BF16 | 约 14 GB | 图表截图 → SMC 分析 | **计划中，未开发** |
 
-## Comparison: Fireworks vs. AMD self-hosted
+## 对比：Fireworks vs. AMD 自托管
 
-| Dimension | Fireworks (fallback) | AMD Developer Cloud (default, `LLM_PROVIDER=amd`) |
+| 维度 | Fireworks（兜底） | AMD Developer Cloud（默认，`LLM_PROVIDER=amd`） |
 |---|---|---|
-| **Inference provider** | Hosted API | Self-hosted vLLM on MI300X |
-| **Cost** | Pay-per-token | AMD credits (included) — no per-token bill |
-| **Model control** | Fixed catalog | Full control; any OpenAI-compatible model |
-| **Tool-calling** | Provider-dependent | Gemma 4 native tool-calling via vLLM parsers |
-| **Multimodal / vision** | N/A today | Scoped (see §3, not yet built) |
-| **Latency** | Network round-trip | Same-region cloud VM |
-| **Switching** | One env var (`LLM_PROVIDER`) | Same abstraction, same code path |
+| **推理提供商** | 托管 API | MI300X 上自托管 vLLM |
+| **成本** | 按 token 付费 | AMD 额度（已包含）—— 无按 token 账单 |
+| **模型控制** | 固定目录 | 完全可控；任意 OpenAI 兼容模型 |
+| **工具调用** | 取决于提供商 | 通过 vLLM 解析器使用 Gemma 4 原生工具调用 |
+| **多模态 / 视觉** | 目前不支持 | 已定范围（见 §3，尚未开发） |
+| **延迟** | 网络往返 | 同区域云虚拟机 |
+| **切换方式** | 一个环境变量（`LLM_PROVIDER`） | 同一抽象、同一代码路径 |
 
-The `FIREWORKS_API_KEY` is still threaded through the compose file as an
-opt-in fallback (`LLM_PROVIDER=fireworks`) for testing without GPU access;
-the default path is local inference on the MI300X.
+`FIREWORKS_API_KEY` 仍保留在 compose 文件中，作为无 GPU 访问时的可选兜底（`LLM_PROVIDER=fireworks`）；默认路径是 MI300X 上的本地推理。

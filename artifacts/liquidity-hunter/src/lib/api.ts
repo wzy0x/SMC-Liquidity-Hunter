@@ -6,7 +6,7 @@ export function apiUrl(path: string): string {
 
 export type ChatMessage = { role: "user" | "assistant" | "tool"; content: string; tool_call_id?: string };
 
-// ── Classic endpoint ──────────────────────────────────────────────────────────
+// ── 经典端点 ──────────────────────────────────────────────────────────────────
 
 export async function askAgents(
   question: string,
@@ -41,13 +41,13 @@ export async function askAgents(
         if (json.done) return;
         if (json.error) throw new Error(json.error);
       } catch {
-        // skip
+        // 跳过
       }
     }
   }
 }
 
-// ── MCP-aware endpoint ───────────────────────────────────────────────────────
+// ── 支持 MCP 的端点 ───────────────────────────────────────────────────────────
 
 export type McpStreamEvent =
   | { type: "content"; content: string }
@@ -91,13 +91,13 @@ export async function askAgentsMcp(
         else if (json.done) onEvent({ type: "done" });
         else if (json.error) onEvent({ type: "error", error: json.error });
       } catch {
-        // skip malformed SSE lines
+        // 跳过格式错误的 SSE 行
       }
     }
   }
 }
 
-// ── Pipeline endpoint ────────────────────────────────────────────────────────
+// ── 流水线端点 ────────────────────────────────────────────────────────────────
 
 export type PipelineEvent =
   | { agent: string; type: "start" }
@@ -135,7 +135,7 @@ export async function runAgentPipeline(
         const json = JSON.parse(t.slice(6));
         onEvent(json as PipelineEvent);
       } catch {
-        // skip
+        // 跳过
       }
     }
   }

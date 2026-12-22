@@ -16,18 +16,18 @@ import { IntelligenceSheet } from "@/components/IntelligenceSheet";
 import { ChartView } from "@/components/ChartView";
 import { MarketBriefing } from "@/components/MarketBriefing";
 import { useRealtimeStream } from "@/lib/realtime";
-import { fmtPrice, getBias, getConfidence, TF_LABEL_MAP, TF_WEIGHT, type Market } from "@/lib/smc-display";
+import { biasLabel, fmtPrice, getBias, getConfidence, TF_LABEL_MAP, TF_WEIGHT, type Market } from "@/lib/smc-display";
 
 const ALL_TFS = ["1m", "5m", "15m", "1h", "4h", "1d", "1w"] as const;
 type Tf = (typeof ALL_TFS)[number];
 
-const TF_ROLE_LABELS = ["BIAS SETTER", "CONFIRMATION", "ENTRY TRIGGER"] as const;
+const TF_ROLE_LABELS = ["定方向", "确认", "入场触发"] as const;
 
 const TRADING_STYLES: Array<{ label: string; desc: string; timeframes: Tf[] }> = [
-  { label: "Scalp",    desc: "1m · 5m · 15m",  timeframes: ["1m",  "5m",  "15m"] },
-  { label: "Intraday", desc: "15m · 1h · 4h",  timeframes: ["15m", "1h",  "4h"]  },
-  { label: "Swing",    desc: "4h · 1D · 1W",   timeframes: ["4h",  "1d",  "1w"]  },
-  { label: "All",      desc: "Full TF stack",  timeframes: ["1m", "5m", "15m", "1h", "4h", "1d", "1w"] },
+  { label: "剥头皮",   desc: "1m · 5m · 15m",  timeframes: ["1m",  "5m",  "15m"] },
+  { label: "日内",     desc: "15m · 1h · 4h",  timeframes: ["15m", "1h",  "4h"]  },
+  { label: "波段",     desc: "4h · 1D · 1W",   timeframes: ["4h",  "1d",  "1w"]  },
+  { label: "全部",     desc: "全部周期",        timeframes: ["1m", "5m", "15m", "1h", "4h", "1d", "1w"] },
 ];
 
 function BiasIcon({ bias, className = "" }: { bias: string; className?: string }) {
@@ -40,19 +40,19 @@ function TfLabel({ tf }: { tf: string }) {
   return <>{TF_LABEL_MAP[tf] ?? tf.toUpperCase()}</>;
 }
 
-/* ─── Role assignment ─── */
+/* ─── 角色分配 ─── */
 function getRoles(tfs: Tf[]): Record<Tf, string> {
   const sorted = [...tfs].sort((a, b) => TF_WEIGHT[b] - TF_WEIGHT[a]); // highest first
   const roles: Partial<Record<Tf, string>> = {};
   sorted.forEach((tf, i) => {
-    if (i === 0) roles[tf] = "BIAS SETTER";
-    else if (i === sorted.length - 1) roles[tf] = "ENTRY TRIGGER";
-    else roles[tf] = "CONFIRMATION";
+    if (i === 0) roles[tf] = "定方向";
+    else if (i === sorted.length - 1) roles[tf] = "入场触发";
+    else roles[tf] = "确认";
   });
   return roles as Record<Tf, string>;
 }
 
-/* ─── TF Agent Card ─── */
+/* ─── 周期智能体卡片 ─── */
 function TfAgentCard({
   tf, report, market, isLoading, error, onOpen,
   role, anchorTf, anchorBias, isAnchor,
@@ -76,13 +76,13 @@ function TfAgentCard({
     );
   }
 
-  // ── helpers for error display ──
+  // ── 错误展示辅助函数 ──
   const errMsg = useMemo(() => {
     if (!error) return null;
     if (error instanceof Error) {
-      // Trim common prefixes from ApiError messages for compact display
+      // 去掉 ApiError 消息中的常见前缀，便于紧凑展示
       const msg = error.message;
-      // "HTTP 404 Not Found: Failed to ..." → keep as-is but limit length
+      // "HTTP 404 Not Found: Failed to ..." → 保持原样但限制长度
       if (msg.length > 120) return msg.slice(0, 117) + "…";
       return msg;
     }
@@ -91,7 +91,7 @@ function TfAgentCard({
   }, [error]);
 
   if (!report) {
-    // No data at all — show error panel with actual error info when available
+    // 完全没有数据 —— 展示带真实错误信息的错误面板
     if (errMsg) {
       return (
         <div className="rounded-sm border border-destructive/20 bg-destructive/5 p-4 flex items-start gap-2 min-h-[180px]">
@@ -105,13 +105,13 @@ function TfAgentCard({
         </div>
       );
     }
-    // No data and no error (e.g. disabled query) — compact placeholder
+    // 无数据也无错误（如查询被禁用）—— 紧凑占位符
     return (
       <div className="rounded-sm border border-destructive/20 bg-destructive/5 p-4 flex items-start gap-2 min-h-[180px]">
         <AlertCircle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
         <div>
           <p className="text-xs font-bold"><TfLabel tf={tf} /></p>
-          <p className="text-[10px] text-muted-foreground mt-0.5">Data unavailable</p>
+          <p className="text-[10px] text-muted-foreground mt-0.5">数据不可用</p>
         </div>
       </div>
     );
@@ -122,7 +122,7 @@ function TfAgentCard({
   const topDraw = report.draw[0];
   const altDraw = report.draw[1];
 
-  /* Alignment with anchor */
+  /* 与锚点对齐情况 */
   const aligned = anchorBias && !isAnchor
     ? bias === anchorBias
     : null;
@@ -163,7 +163,7 @@ function TfAgentCard({
           )}
         </div>
         <span className={`text-[10px] px-1.5 py-0.5 rounded-sm font-bold uppercase border ${biasColor} ${biasBg}`}>
-          {bias}
+          {biasLabel(bias)}
         </span>
       </div>
 
@@ -172,24 +172,24 @@ function TfAgentCard({
         <div className={`flex items-center gap-1 text-[10px] font-semibold ${aligned ? "text-[hsl(var(--bullish))]" : "text-yellow-400"}`}>
           {aligned ? (
             <><span className="w-1.5 h-1.5 rounded-full bg-[hsl(var(--bullish))] shrink-0" />
-              Aligned with {anchorTf ? (TF_LABEL_MAP[anchorTf] ?? anchorTf.toUpperCase()) : "HTF"} · {anchorBias?.toUpperCase()}
+              与 {anchorTf ? (TF_LABEL_MAP[anchorTf] ?? anchorTf.toUpperCase()) : "高周期"} 一致 · {biasLabel(anchorBias)}
             </>
           ) : (
             <><span className="w-1.5 h-1.5 rounded-full bg-yellow-400 shrink-0" />
-              ⚠ Counter-trend vs {anchorTf ? (TF_LABEL_MAP[anchorTf] ?? anchorTf.toUpperCase()) : "HTF"} — caution
+              ⚠ 逆势（对比 {anchorTf ? (TF_LABEL_MAP[anchorTf] ?? anchorTf.toUpperCase()) : "高周期"}）—— 谨慎
             </>
           )}
         </div>
       )}
       {isAnchor && role && (
         <div className="text-[10px] text-primary/70 font-medium">
-          Sets direction for lower TFs ↓
+          为更低周期定方向 ↓
         </div>
       )}
 
       {/* Row 3: Draw target */}
       <div>
-        <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Next Draw on Liquidity</p>
+        <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">下一流动性目标</p>
         {topDraw ? (
           <div className="flex items-center gap-1">
             {topDraw.direction === "long"
@@ -200,14 +200,14 @@ function TfAgentCard({
             </span>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground italic">No clear target</p>
+          <p className="text-sm text-muted-foreground italic">暂无明确目标</p>
         )}
       </div>
 
       {/* Row 4: Confidence */}
       <div className="space-y-1">
         <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-          <span>Conf {conf}%</span>
+          <span>置信度 {conf}%</span>
           {report.smt?.detected && <span className="text-primary font-semibold">SMT ⚡</span>}
         </div>
         <div className="w-full h-1 bg-muted rounded-full overflow-hidden">
@@ -217,27 +217,27 @@ function TfAgentCard({
 
       {altDraw && (
         <div className="border-t border-border/40 pt-2 flex items-center gap-1.5 text-[10px]">
-          <span className="text-muted-foreground">Alt Target</span>
+          <span className="text-muted-foreground">备选目标</span>
           <span className="font-mono text-muted-foreground">{fmtPrice(altDraw.price, market)}</span>
         </div>
       )}
 
       <p className="text-[10px] text-primary/50 group-hover:text-primary/80 transition-colors text-right">
-        Tap for Intelligence Sheet →
+        点击查看情报面板 →
       </p>
 
       {/* Background refetch error — show subtle warning without hiding valid data */}
       {Boolean(error) && (
         <div className="flex items-center gap-1.5 text-[10px] text-amber-400 border-t border-amber-500/15 pt-2">
           <AlertCircle className="w-3 h-3 shrink-0" />
-          <span className="truncate">Update failed — showing last data</span>
+          <span className="truncate">更新失败 —— 显示上次数据</span>
         </div>
       )}
     </button>
   );
 }
 
-/* ─── Per-TF data hook — called unconditionally ─── */
+/* ─── 单周期数据 hook —— 无条件调用 ─── */
 function useTfData(market: Market, symbol: string, tf: Tf, corrSym: string | undefined, enabled: boolean) {
   const params = { symbol, timeframe: tf, correlatedSymbol: corrSym };
   const crypto = useAnalyzeCrypto(params, {
@@ -257,7 +257,7 @@ function useTfData(market: Market, symbol: string, tf: Tf, corrSym: string | und
   return market === "crypto" ? crypto : forex;
 }
 
-/* ─── Dashboard ─── */
+/* ─── 仪表盘 ─── */
 export default function Dashboard() {
   const [market,      setMarket]      = useState<Market>("crypto");
   const [symbol,      setSymbol]      = useState("BTCUSDT");
@@ -311,7 +311,7 @@ export default function Dashboard() {
     else                { setSymbol("EURUSD=X"); setCorrSym("GBPUSD=X"); }
   }
 
-  /* ── All 7 hooks called unconditionally ── */
+  /* ── 7 个 hook 全部无条件调用 ── */
   const r1m  = useTfData(market, symbol, "1m",  corrParam, activeStyle.timeframes.includes("1m"));
   const r5m  = useTfData(market, symbol, "5m",  corrParam, activeStyle.timeframes.includes("5m"));
   const r15m = useTfData(market, symbol, "15m", corrParam, activeStyle.timeframes.includes("15m"));
@@ -324,11 +324,11 @@ export default function Dashboard() {
     "1m": r1m, "5m": r5m, "15m": r15m, "1h": r1h, "4h": r4h, "1d": r1d, "1w": r1w,
   };
 
-  /* ── Cascade computation ── */
+  /* ── 级联计算 ── */
   const cascade = useMemo(() => {
     const roles = getRoles(activeStyle.timeframes);
 
-    // Anchor = highest TF with loaded data
+    // 锚点 = 已有数据中周期最高的周期
     const sortedByWeight = [...activeStyle.timeframes].sort((a, b) => TF_WEIGHT[b] - TF_WEIGHT[a]);
     const anchorTf = sortedByWeight.find(tf => tfMap[tf].data) ?? sortedByWeight[0];
     const anchorReport = tfMap[anchorTf].data;
@@ -348,7 +348,7 @@ export default function Dashboard() {
 
   const primaryReport = r4h.data ?? r1h.data ?? r1d.data ?? r15m.data;
 
-  // ── Real-time WebSocket stream ──────────────────────────────────────────
+  // ── 实时 WebSocket 流 ──────────────────────────────────────────────────
   const {
     liveData,
     connected: wsConnected,
@@ -356,7 +356,7 @@ export default function Dashboard() {
   } = useRealtimeStream({
     symbol,
     timeframes: activeStyle.timeframes,
-    // Fallback: if server-side report rebuild isn't ready yet, trigger a REST refetch
+    // 兜底：如果服务端报告重建尚未就绪，触发一次 REST 重新拉取
     onCandleClosed: useCallback((_sym: string, tf: string) => {
       const queryKey =
         market === "crypto"
@@ -364,8 +364,8 @@ export default function Dashboard() {
           : getAnalyzeForexQueryKey({ symbol, timeframe: tf, correlatedSymbol: corrParam });
       queryClient.invalidateQueries({ queryKey });
     }, [market, symbol, corrParam, queryClient]),
-    // Primary path: server rebuilt the SmcReport and pushed it via SSE.
-    // Inject it directly into the TanStack Query cache — zero network round-trip.
+    // 主路径：服务端重建好 SmcReport 并通过 SSE 推送过来。
+    // 直接写入 TanStack Query 缓存 —— 零网络往返。
     onReportUpdate: useCallback((tf: string, report: SmcReport) => {
       const queryKey =
         market === "crypto"
@@ -375,7 +375,7 @@ export default function Dashboard() {
     }, [market, symbol, corrParam, queryClient]),
   });
 
-  // Derive live current price from the primary timeframe's real-time data
+  // 从主周期的实时数据推导当前实时价格
   const livePrice = liveData[activeStyle.timeframes[activeStyle.timeframes.length - 1]]?.currentPrice;
   const effectivePrice = livePrice ?? primaryReport?.currentPrice;
 
@@ -437,38 +437,38 @@ export default function Dashboard() {
           {/* Chart view button */}
           <button
             onClick={() => setChartOpen(true)}
-            title="Open visual chart"
+            title="打开可视化图表"
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-border bg-muted text-muted-foreground hover:text-primary hover:border-primary/50 transition-colors text-xs font-bold"
           >
             <BarChart2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">CHART</span>
+            <span className="hidden sm:inline">图表</span>
           </button>
 
           {/* Analytics button */}
           <button
             onClick={() => setLocation("/analytics")}
-            title="Trade ledger, performance matrix & signal generator"
+            title="交易台账、绩效矩阵与信号生成器"
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-border bg-muted text-muted-foreground hover:text-primary hover:border-primary/50 transition-colors text-xs font-bold"
           >
             <BarChart3 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">ANALYTICS</span>
+            <span className="hidden sm:inline">分析</span>
           </button>
 
           {/* Broker button */}
           <button
             onClick={() => setLocation("/broker")}
-            title="Broker connection, account, and order management"
+            title="券商连接、账户与订单管理"
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-border bg-muted text-muted-foreground hover:text-primary hover:border-primary/50 transition-colors text-xs font-bold"
           >
             <Landmark className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">BROKER</span>
+            <span className="hidden sm:inline">券商</span>
           </button>
 
           {/* Auto-refresh ring */}
           <div className="ml-auto flex items-center gap-3">
             <button
               onClick={doRefresh}
-              title={refreshing ? "Refreshing…" : `Auto-refresh in ${countdown}s — click to refresh now`}
+              title={refreshing ? "刷新中…" : `自动刷新倒计时 ${countdown}s —— 点击立即刷新`}
               className="relative flex items-center justify-center w-9 h-9 rounded-full border border-border hover:border-primary/60 transition-colors group"
             >
               {/* SVG countdown ring */}
@@ -513,7 +513,7 @@ export default function Dashboard() {
                     )}
                   </div>
                   <div className="text-[10px] text-muted-foreground">
-                    {symbol}{wsConnected ? " · real-time" : primaryReport ? ` · ${new Date(primaryReport.generatedAt * 1000).toLocaleTimeString()}` : ""}
+                    {symbol}{wsConnected ? " · 实时" : primaryReport ? ` · ${new Date(primaryReport.generatedAt * 1000).toLocaleTimeString()}` : ""}
                   </div>
                 </>
               ) : primaryReport ? (
@@ -594,13 +594,13 @@ export default function Dashboard() {
           <div className="border border-border/50 rounded-sm bg-muted/20 px-4 py-3">
             <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs">
               <div className="flex items-center gap-1.5">
-                <span className="font-semibold text-foreground">Daily Bias</span>
+                <span className="font-semibold text-foreground">日线偏好</span>
                 <BiasIcon bias={primaryReport.dailyBias.bias} className="w-3.5 h-3.5" />
                 <span className={
                   primaryReport.dailyBias.bias === "bullish" ? "text-[hsl(var(--bullish))]" :
                   primaryReport.dailyBias.bias === "bearish" ? "text-destructive" : "text-muted-foreground"
                 }>{primaryReport.dailyBias.bias.toUpperCase()}</span>
-                <span className="text-muted-foreground">({primaryReport.dailyBias.consecutiveDays}d)</span>
+                <span className="text-muted-foreground">({primaryReport.dailyBias.consecutiveDays}天)</span>
               </div>
 
               <div className="flex items-center gap-1.5">
@@ -636,12 +636,12 @@ export default function Dashboard() {
               {/* Cascade summary in footer */}
               {confluenceReports.length > 1 && (
                 <div className="flex items-center gap-1.5 ml-auto">
-                  <span className="text-muted-foreground">Cascade anchor:</span>
+                  <span className="text-muted-foreground">级联锚点：</span>
                   <span className="font-bold text-primary">{TF_LABEL_MAP[cascade.anchorTf]}</span>
                   <span className={
                     cascade.anchorBias === "bullish" ? "text-[hsl(var(--bullish))]" :
                     cascade.anchorBias === "bearish" ? "text-destructive" : "text-muted-foreground"
-                  }>{cascade.anchorBias.toUpperCase()}</span>
+                  }>{biasLabel(cascade.anchorBias)}</span>
                 </div>
               )}
             </div>

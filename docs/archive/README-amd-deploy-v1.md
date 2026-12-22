@@ -1,166 +1,143 @@
-# SMC Pulse Predict on AMD Developer Cloud (MI300X)
+# 在 AMD Developer Cloud（MI300X）上部署 SMC Pulse Predict（v1 旧版）
 
-This directory contains everything needed to deploy the SMC Pulse Predict API
-server **co-located with a local LLM** on an AMD MI300X GPU instance — no
-external AI provider required. The stack runs vLLM (ROCm-accelerated) side by
-side with the API server, with all inference staying on your hardware.
+本目录包含在 AMD MI300X GPU 实例上部署 SMC Pulse Predict API 服务所需的全部内容 —— 服务与**本地大模型同机部署**，无需外部 AI 提供商。整个栈让 vLLM（ROCm 加速）与 API 服务并行运行，所有推理都留在你自己的硬件上。
 
-## Architecture
+## 架构
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ AMD Developer Cloud VM (Ubuntu 22.04 + MI300X)               │
+│ AMD Developer Cloud 虚拟机（Ubuntu 22.04 + MI300X）           │
 │                                                              │
 │  ┌──────────────────┐     ┌──────────────────────────────┐   │
-│  │ vLLM (ROCm)      │     │ SMC API Server               │   │
-│  │ port 8000        │◄───►│ ports 3001 (REST),           │   │
-│  │                  │     │        3002 (MCP)             │   │
-│  │ GPU: MI300X      │     │                              │   │
-│  │ Model: Gemma 4    │     │ LLM_PROVIDER=amd             │   │
+│  │ vLLM（ROCm）      │     │ SMC API 服务                 │   │
+│  │ 端口 8000         │◄───►│ 端口 3001（REST）、          │   │
+│  │                  │     │      3002（MCP）              │   │
+│  │ GPU：MI300X       │     │                              │   │
+│  │ 模型：Gemma 4      │     │ LLM_PROVIDER=amd             │   │
 │  │                  │     │ LLM_BASE_URL=vllm:8000/v1    │   │
 │  └──────────────────┘     └──────────┬───────────────────┘   │
 │                                      │                       │
-│                         External AI agents                   │
-│                         connect via MCP (:3002)              │
-│                         Traders via REST (:3001)             │
+│                         外部 AI 智能体                        │
+│                         通过 MCP（:3002）连接                 │
+│                         交易者通过 REST（:3001）访问          │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-## Prerequisites
+## 前置条件
 
-- **AMD Developer Cloud VM** with at least 1× MI300X (192 GB HBM3)
-- **Ubuntu 22.04 LTS** (ROCm 6.x is assumed; 6.2+ recommended)
-- **Docker** (will be installed by `setup.sh` if missing)
+- **AMD Developer Cloud 虚拟机**，至少 1× MI300X（192 GB HBM3）
+- **Ubuntu 22.04 LTS**（假定 ROCm 6.x；推荐 6.2+）
+- **Docker**（若缺失，`setup.sh` 会安装）
 
-Gemma 4 model sizing (single MI300X, FP16 weights only):
-| Variant | Weights | Min GPU | Notes |
+Gemma 4 模型规格（单张 MI300X，仅 FP16 权重）：
+| 变体 | 权重 | 最少 GPU | 说明 |
 |---|---|---|---|
-| Gemma 4 E2B | ~18 GB | 1× MI300X | Lightweight, fast |
-| Gemma 4 12B | ~27 GB | 1× MI300X | Good balance |
-| **Gemma 4 26B A4B** | **~58 GB** | **1× MI300X** | **Default — strong MoE** |
-| Gemma 4 31B | ~70 GB | 1× MI300X | Largest single-GPU option |
+| Gemma 4 E2B | 约 18 GB | 1× MI300X | 轻量、快速 |
+| Gemma 4 12B | 约 27 GB | 1× MI300X | 平衡 |
+| **Gemma 4 26B A4B** | **约 58 GB** | **1× MI300X** | **默认 —— 强 MoE** |
+| Gemma 4 31B | 约 70 GB | 1× MI300X | 单卡最大的选项 |
 
-Add ~20 GB overhead for KV cache + ROCm runtime.  The 26B A4B MoE fits
-comfortably on a single MI300X (192 GB HBM3).  Set `VLLM_TP_SIZE` to the GPU
-count for multi-GPU tensor parallelism.
+KV 缓存 + ROCm 运行时需另加约 20 GB。26B A4B MoE 在单张 MI300X（192 GB HBM3）上绰绰有余。多卡张量并行时把 `VLLM_TP_SIZE` 设为 GPU 数量。
 
-## Quick Start
+## 快速开始
 
-### 1. Provision an AMD Developer Cloud VM
+### 1. 开通 AMD Developer Cloud 虚拟机
 
-Launch an Ubuntu 22.04 VM with MI300X GPU(s) via the
-[AMD Developer Cloud portal](https://developer.amd.com/).  SSH in as `ubuntu`.
+通过 [AMD Developer Cloud 门户](https://developer.amd.com/) 启动一台带 MI300X GPU 的 Ubuntu 22.04 虚拟机。以 `ubuntu` 用户 SSH 登录。
 
-### 2. Clone & setup
+### 2. 克隆并初始化
 
 ```bash
 git clone <your-repo-url> smc-pulse-predict
 cd smc-pulse-predict/deploy/amd-developer-cloud
 
-# One-time: install Docker, verify ROCm, pull vLLM image
+# 一次性操作：安装 Docker、验证 ROCm、拉取 vLLM 镜像
 chmod +x setup.sh
 ./setup.sh
 ```
 
-### 3. Configure
+### 3. 配置
 
 ```bash
 cp .env.amd .env
-# Edit .env if you want a different model, set API keys for live data, etc.
-# The defaults work out of the box with an MI300X.
+# 如需不同模型、设置行情数据 API 密钥等，编辑 .env。
+# 默认值在 MI300X 上开箱即用。
 ```
 
-### 4. Launch
+### 4. 启动
 
 ```bash
 docker compose up -d
 ```
 
-First launch downloads the model from HuggingFace (5-10 minutes, cached on
-subsequent restarts).  Watch progress:
+首次启动会从 HuggingFace 下载模型（5–10 分钟，后续重启有缓存）。查看进度：
 
 ```bash
 docker compose logs -f vllm
-# Wait for: "Uvicorn running on http://0.0.0.0:8000"
+# 等待出现："Uvicorn running on http://0.0.0.0:8000"
 ```
 
-### 5. Verify
+### 5. 验证
 
 ```bash
-# vLLM is serving
+# vLLM 正在服务
 curl http://localhost:8000/v1/models
 
-# API server is up
+# API 服务已启动
 curl http://localhost:3001/api/healthz
 
-# MCP endpoint is accepting connections (external AI agents)
+# MCP 端点正在接受连接（外部 AI 智能体）
 curl http://localhost:3002/mcp
 
-# End-to-end: ask the AI a question (streams SSE)
+# 端到端：向 AI 提问（SSE 流式）
 curl -N http://localhost:3001/api/agents/ask-mcp \
   -H "Content-Type: application/json" \
   -d '{"question":"What is the current BTC structure on the 4h timeframe?"}'
 ```
 
-## Environment Reference
+## 环境变量参考
 
-| Variable | Default | Notes |
+| 变量 | 默认值 | 说明 |
 |---|---|---|
-| `LLM_MODEL` | `google/gemma-4-26B-A4B-it` | Any HF model vLLM+ROCm can serve |
-| `VLLM_PORT` | `8000` | vLLM API port (internal) |
-| `VLLM_MAX_MODEL_LEN` | `8192` | Max context length |
-| `VLLM_GPU_MEM_UTIL` | `0.92` | Fraction of GPU memory for vLLM |
-| `VLLM_TP_SIZE` | `1` | Tensor-parallel size (set to GPU count) |
-| `API_PORT` | `3001` | API server REST port |
-| `MCP_PORT` | `3002` | MCP endpoint for external AI agents |
-| `HSA_OVERRIDE_GFX_VERSION` | `9.4.2` | ROCm target: MI300X = gfx942 |
-| `BINANCE_API_KEY` | (optional) | Live crypto market data |
-| `FINNHUB_API_KEY` | (optional) | Live forex market data |
-| `DATABASE_URL` | (optional) | PostgreSQL for user state persistence |
+| `LLM_MODEL` | `google/gemma-4-26B-A4B-it` | 任意 vLLM+ROCm 可服务的 HF 模型 |
+| `VLLM_PORT` | `8000` | vLLM API 端口（内部） |
+| `VLLM_MAX_MODEL_LEN` | `8192` | 最大上下文长度 |
+| `VLLM_GPU_MEM_UTIL` | `0.92` | vLLM 占用的显存比例 |
+| `VLLM_TP_SIZE` | `1` | 张量并行大小（设为 GPU 数量） |
+| `API_PORT` | `3001` | API 服务 REST 端口 |
+| `MCP_PORT` | `3002` | 面向外部 AI 智能体的 MCP 端点 |
+| `HSA_OVERRIDE_GFX_VERSION` | `9.4.2` | ROCm 目标：MI300X = gfx942 |
+| `BINANCE_API_KEY` | （可选） | 实时加密货币行情 |
+| `FINNHUB_API_KEY` | （可选） | 实时外汇行情 |
+| `DATABASE_URL` | （可选） | 用于用户状态持久化的 PostgreSQL |
 
-## How It Uses AMD Infrastructure
+## 如何使用 AMD 基础设施
 
-1. **Inference on MI300X GPU** — vLLM runs with ROCm acceleration, served via
-   the standard OpenAI-compatible `/v1` endpoint.  `LLM_PROVIDER=amd` tells the
-   API server to skip API-key auth (vLLM is auth-free on private infra) and
-   point at `http://vllm:8000/v1`.
+1. **在 MI300X GPU 上推理** —— vLLM 以 ROCm 加速运行，通过标准的 OpenAI 兼容 `/v1` 端点提供服务。`LLM_PROVIDER=amd` 告诉 API 服务跳过 API 密钥鉴权（vLLM 在私有基础设施上无鉴权），并指向 `http://vllm:8000/v1`。
 
-2. **Co-located on a single VM** — No data leaves the instance.  The API server
-   talks to vLLM over the Docker network.  Inference latency is sub-10ms for
-   7B models since both containers share the same physical host.
+2. **同机部署在单台虚拟机上** —— 数据不离开实例。API 服务通过 Docker 网络访问 vLLM。由于两个容器共享同一台物理主机，7B 模型的推理延迟低于 10ms。
 
-3. **ROCm device passthrough** — `/dev/kfd` and `/dev/dri` are mapped into the
-   vLLM container, giving it direct access to the MI300X compute and render
-   devices.  `HSA_OVERRIDE_GFX_VERSION=9.4.2` ensures PyTorch/ROCm targets the
-   correct GPU architecture (gfx942).
+3. **ROCm 设备透传** —— `/dev/kfd` 和 `/dev/dri` 被映射进 vLLM 容器，使其可直接访问 MI300X 的计算与渲染设备。`HSA_OVERRIDE_GFX_VERSION=9.4.2` 确保 PyTorch/ROCm 指向正确的 GPU 架构（gfx942）。
 
-4. **Multi-GPU ready** — Set `VLLM_TP_SIZE` to the number of MI300X GPUs for
-   tensor-parallel inference across multiple devices.  AMD Developer Cloud
-   offers instances with up to 8× MI300X.
+4. **支持多 GPU** —— 把 `VLLM_TP_SIZE` 设为 MI300X 的 GPU 数量，即可跨多卡做张量并行推理。AMD Developer Cloud 提供最高 8× MI300X 的实例。
 
-## Troubleshooting
+## 故障排查
 
-**vLLM fails with "hipErrorNoBinaryForGpu"**
-→ The model may not have a precompiled ROCm binary.  Add `--enforce-eager` to
-the vLLM command (already in docker-compose.yml).  If it persists, try a model
-known to work with vLLM+ROCm like `mistralai/Mistral-7B-Instruct-v0.3`.
+**vLLM 报 "hipErrorNoBinaryForGpu"**
+→ 模型可能没有预编译的 ROCm 二进制。在 vLLM 命令中加 `--enforce-eager`（docker-compose.yml 中已有）。若仍存在，尝试已知可在 vLLM+ROCm 上运行的模型，如 `mistralai/Mistral-7B-Instruct-v0.3`。
 
-**"No GPU found" in vLLM logs**
-→ Verify `/dev/kfd` and `/dev/dri` are mapped.  Run `rocminfo` on the host.  If
-ROCm isn't installed, re-run `setup.sh`.
+**vLLM 日志中出现 "No GPU found"**
+→ 确认 `/dev/kfd` 与 `/dev/dri` 已映射。在宿主机上运行 `rocminfo`。若未安装 ROCm，重新运行 `setup.sh`。
 
-**API server can't reach vLLM**
-→ Check `docker compose logs api`.  If you see connection refused to
-`http://vllm:8000`, vLLM may still be loading the model.  Wait for
-`Uvicorn running on http://0.0.0.0:8000` in the vLLM logs.
+**API 服务无法访问 vLLM**
+→ 查看 `docker compose logs api`。若看到对 `http://vllm:8000` 的连接被拒绝，可能是 vLLM 还在加载模型。等待 vLLM 日志出现 `Uvicorn running on http://0.0.0.0:8000`。
 
-**Model download is slow**
-→ The first launch pulls the model weights from HuggingFace.  This is cached in
-the `hf-cache` Docker volume.  Subsequent restarts are instant.
+**模型下载很慢**
+→ 首次启动会从 HuggingFace 拉取权重。之后缓存在 `hf-cache` Docker 卷中，后续重启瞬时完成。
 
-## Stopping
+## 停止
 
 ```bash
-docker compose down          # stop containers, keep volumes (model cache)
-docker compose down -v       # stop and delete everything (re-download model)
+docker compose down          # 停止容器，保留卷（模型缓存）
+docker compose down -v       # 停止并删除一切（需重新下载模型）
 ```

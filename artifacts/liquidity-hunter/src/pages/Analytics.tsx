@@ -28,7 +28,7 @@ import { SignalDetailSheet, type SignalDetail } from "@/components/SignalDetailS
 import { apiUrl } from "@/lib/api";
 import { fmtAssetPrice, formatTimestamp } from "@/lib/format";
 
-// ─── Types ───
+// ─── 类型 ───
 
 interface SymbolInfo {
   symbol: string;
@@ -51,7 +51,7 @@ interface GeneratedSignal {
   analysis_context?: Record<string, unknown>;
 }
 
-// ─── Generate Signal Tab ───
+// ─── 生成信号标签页 ───
 
 function GenerateSignalTab() {
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
@@ -96,7 +96,7 @@ function GenerateSignalTab() {
         setNoSignal(true);
       }
     } catch (err: any) {
-      setError(err.message || "Failed to generate signal");
+      setError(err.message || "生成信号失败");
     } finally {
       setLoading(false);
     }
@@ -122,7 +122,7 @@ function GenerateSignalTab() {
       <Card>
         <CardHeader className="px-3 sm:px-6">
           <CardTitle className="text-xs sm:text-sm font-bold uppercase tracking-wider">
-            Generate Trade Signal
+            生成交易信号
           </CardTitle>
         </CardHeader>
         <CardContent className="px-3 sm:px-6">
@@ -139,7 +139,7 @@ function GenerateSignalTab() {
                       : "bg-muted text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  {m}
+                  {m === "crypto" ? "加密货币" : "外汇"}
                 </button>
               ))}
             </div>
@@ -182,7 +182,7 @@ function GenerateSignalTab() {
                 ) : (
                   <Target className="w-3.5 h-3.5" />
                 )}
-                {loading ? "Analyzing..." : "Generate"}
+                {loading ? "分析中..." : "生成"}
               </Button>
             </div>
           </div>
@@ -215,11 +215,11 @@ function GenerateSignalTab() {
         <Card className="border-border bg-muted/30">
           <CardContent className="pt-6 text-center">
             <p className="text-xs sm:text-sm text-muted-foreground">
-              No valid trade setup detected for {symbol} on {timeframe}.
+              未检测到 {symbol} 在 {timeframe} 上的有效交易形态。
             </p>
             <p className="text-[10px] sm:text-xs text-muted-foreground mt-1">
-              Try a different timeframe or asset — the SMC engine requires
-              clear structure, OB/FVG confluence, and liquidity targets.
+              换一个周期或资产试试 —— SMC 引擎需要清晰的
+              结构、OB/FVG 共振以及流动性目标。
             </p>
           </CardContent>
         </Card>
@@ -236,7 +236,7 @@ function GenerateSignalTab() {
                 <TrendingDown className="w-4 h-4 text-destructive" />
               )}
               <span className={dirColor}>
-                {signal.direction?.toUpperCase()} — {signal.setup_type}
+                {signal.direction === "long" ? "做多 LONG" : "做空 SHORT"} — {signal.setup_type}
               </span>
               <Badge variant="secondary" className="font-mono text-[10px]">
                 {signal.setup_subtype}
@@ -247,14 +247,14 @@ function GenerateSignalTab() {
             {/* Price grid */}
             <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-3">
               <div>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Entry</p>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wider">入场</p>
                 <p className="text-sm sm:text-lg font-bold font-mono tabular-nums">
                   {fmtAssetPrice(signal.entry_price, signal.asset_class)}
                 </p>
               </div>
               <div>
                 <p className="text-[10px] text-muted-foreground uppercase tracking-wider">
-                  <Shield className="w-3 h-3 inline mr-0.5" />Stop Loss
+                  <Shield className="w-3 h-3 inline mr-0.5" />止损
                 </p>
                 <p className="text-sm sm:text-lg font-bold font-mono tabular-nums text-destructive">
                   {fmtAssetPrice(signal.stop_loss, signal.asset_class)}
@@ -262,7 +262,7 @@ function GenerateSignalTab() {
               </div>
               <div>
                 <p className="text-[10px] text-muted-foreground uppercase tracking-wider">
-                  <Flag className="w-3 h-3 inline mr-0.5" />Target
+                  <Flag className="w-3 h-3 inline mr-0.5" />目标
                 </p>
                 <p className="text-sm sm:text-lg font-bold font-mono tabular-nums text-[hsl(var(--bullish))]">
                   {fmtAssetPrice(signal.take_profit, signal.asset_class)}
@@ -273,14 +273,14 @@ function GenerateSignalTab() {
             {/* R:R + Confidence */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4">
               <div>
-                <span className="text-[10px] text-muted-foreground uppercase">R:R</span>
+                <span className="text-[10px] text-muted-foreground uppercase">盈亏比</span>
                 <span className="ml-1.5 text-sm font-bold">
                   {signal.risk_reward_ratio.toFixed(1)}:1
                 </span>
               </div>
               <div className="flex-1 w-full">
                 <div className="flex items-center justify-between mb-0.5">
-                  <span className="text-[10px] text-muted-foreground uppercase">Confidence</span>
+                  <span className="text-[10px] text-muted-foreground uppercase">置信度</span>
                   <span className="text-[10px] font-bold">{signal.confidence_score}%</span>
                 </div>
                 <div className="h-2 bg-muted rounded-full overflow-hidden">
@@ -293,7 +293,7 @@ function GenerateSignalTab() {
             </div>
 
             <p className="mt-3 text-[10px] text-muted-foreground">
-              Generated {formatTimestamp(new Date().toISOString())} · Symbol: {signal.symbol} · Logged to ledger
+              生成时间 {formatTimestamp(new Date().toISOString())} · 品种：{signal.symbol} · 已记入台账
             </p>
           </CardContent>
         </Card>
@@ -302,7 +302,7 @@ function GenerateSignalTab() {
   );
 }
 
-// ─── Analytics Page ───
+// ─── 分析页 ───
 
 export default function Analytics() {
   const [, setLocation] = useLocation();
@@ -324,11 +324,11 @@ export default function Analytics() {
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-border bg-muted text-muted-foreground hover:text-primary hover:border-primary/50 transition-colors text-xs font-bold"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">BACK</span>
+            <span className="hidden sm:inline">返回</span>
           </button>
           <Zap className="w-4 h-4 text-primary" />
           <span className="font-bold text-sm text-primary tracking-tight">
-            ANALYTICS
+            分析
           </span>
         </div>
       </header>
@@ -338,13 +338,13 @@ export default function Analytics() {
         <Tabs defaultValue="ledger" className="space-y-4 sm:space-y-5">
           <TabsList className="w-full sm:w-auto">
             <TabsTrigger value="ledger" className="text-[10px] sm:text-xs flex-1 sm:flex-none">
-              Ledger
+              台账
             </TabsTrigger>
             <TabsTrigger value="matrix" className="text-[10px] sm:text-xs flex-1 sm:flex-none">
-              Matrix
+              矩阵
             </TabsTrigger>
             <TabsTrigger value="generate" className="text-[10px] sm:text-xs flex-1 sm:flex-none">
-              Generate
+              生成
             </TabsTrigger>
           </TabsList>
 

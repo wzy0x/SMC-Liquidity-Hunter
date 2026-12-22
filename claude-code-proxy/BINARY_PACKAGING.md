@@ -1,72 +1,72 @@
-# Claude Code Proxy - Binary Packaging Guide
+# Claude Code Proxy —— 二进制打包指南
 
-This document provides detailed instructions for packaging the Claude Code Proxy Python project into binary executables.
+本文档提供把 Claude Code Proxy 这个 Python 项目打包为二进制可执行文件的详细说明。
 
-## Packaging Overview
+## 打包概览
 
-We use PyInstaller to package the Python FastAPI application into a standalone binary executable that can run without requiring Python to be installed on the target system.
+我们使用 PyInstaller 把 Python FastAPI 应用打包为独立的二进制可执行文件，无需目标系统安装 Python 即可运行。
 
-### Generated Binary Files
+### 生成的二进制文件
 
-- **Directory Version**: `dist/claude-code-proxy/` (6.4MB executable + 49MB dependencies)
-- **Single-file Version**: `dist/claude-code-proxy-single` (24MB standalone executable)
+- **目录版**：`dist/claude-code-proxy/`（6.4MB 可执行文件 + 49MB 依赖）
+- **单文件版**：`dist/claude-code-proxy-single`（24MB 独立可执行文件）
 
-## Environment Requirements
+## 环境要求
 
-### Development Environment
+### 开发环境
 
 - Python 3.9+
-- uv package manager
-- Operating Systems: Linux/macOS/Windows
+- uv 包管理器
+- 操作系统：Linux/macOS/Windows
 
-### Installing Packaging Tools
+### 安装打包工具
 
 ```bash
-# Install PyInstaller using uv
+# 使用 uv 安装 PyInstaller
 uv add --dev pyinstaller
 ```
 
-## Packaging Steps
+## 打包步骤
 
-### 1. Directory Version Packaging (Recommended for development/testing)
+### 1. 目录版打包（推荐用于开发/测试）
 
 ```bash
-# Use custom spec file
+# 使用自定义 spec 文件
 uv run pyinstaller claude-proxy.spec
 ```
 
-### 2. Single-file Version Packaging (Recommended for deployment)
+### 2. 单文件版打包（推荐用于部署）
 
 ```bash
-# Quick single-file packaging
+# 快速单文件打包
 uv run pyinstaller --onefile --name claude-code-proxy-single src/main.py
 ```
 
-### 3. Custom Configuration Packaging
+### 3. 自定义配置打包
 
 ```bash
-# Include specific modules
+# 包含特定模块
 uv run pyinstaller --onefile --hidden-import=src.api.endpoints src/main.py
 
-# Include data files
+# 包含数据文件
 uv run pyinstaller --onefile --add-data="src:src" src/main.py
 ```
 
-## PyInstaller Configuration Details
+## PyInstaller 配置细节
 
-### claude-proxy.spec Configuration
+### claude-proxy.spec 配置
 
 ```python
-# Main configuration items explanation
+# 主要配置项说明
 a = Analysis(
-    ['src/main.py'],           # Entry file
-    pathex=['.'],              # Search path
-    binaries=[],               # Binary files
-    datas=[('src', 'src')],    # Data files
-    hiddenimports=[...],       # Hidden import modules
+    ['src/main.py'],           # 入口文件
+    pathex=['.'],              # 搜索路径
+    binaries=[],               # 二进制文件
+    datas=[('src', 'src')],    # 数据文件
+    hiddenimports=[...],       # 隐藏导入模块
 )
 
-# Key hidden imports included
+# 包含的关键隐藏导入
 hiddenimports=[
     'src.api.endpoints',
     'src.core.config',
@@ -78,89 +78,89 @@ hiddenimports=[
 ]
 ```
 
-## Cross-platform Packaging
+## 跨平台打包
 
-### Linux (Current Environment)
+### Linux（当前环境）
 
 ```bash
-# Build on Linux system
+# 在 Linux 系统上构建
 uv run pyinstaller --onefile src/main.py
-# Output: claude-code-proxy-single (Linux ELF)
+# 输出：claude-code-proxy-single（Linux ELF）
 ```
 
 ### Windows
 
 ```bash
-# Build on Windows system
+# 在 Windows 系统上构建
 pyinstaller --onefile src/main.py
-# Output: claude-code-proxy-single.exe
+# 输出：claude-code-proxy-single.exe
 ```
 
 ### macOS
 
 ```bash
-# Build on macOS system
+# 在 macOS 系统上构建
 pyinstaller --onefile src/main.py
-# Output: claude-code-proxy-single (macOS executable)
+# 输出：claude-code-proxy-single（macOS 可执行文件）
 ```
 
-## Usage Instructions
+## 使用说明
 
-### Basic Execution
+### 基本执行
 
 ```bash
-# Directory version
+# 目录版
 ./dist/claude-code-proxy/claude-code-proxy
 
-# Single-file version
+# 单文件版
 ./dist/claude-code-proxy-single
 ```
 
-### Environment Variable Configuration
+### 环境变量配置
 
 ```bash
-# Set required environment variables
+# 设置必需的环境变量
 export OPENAI_API_KEY="your-api-key-here"
 
-# Optional environment variables
+# 可选环境变量
 export ANTHROPIC_API_KEY="anthropic-key"
 export HOST="0.0.0.0"
 export PORT="8082"
 export LOG_LEVEL="INFO"
 ```
 
-### Viewing Help
+### 查看帮助
 
 ```bash
 ./claude-code-proxy --help
 ```
 
-### Starting the Server
+### 启动服务
 
 ```bash
-# Run in foreground
+# 前台运行
 OPENAI_API_KEY="your-key" ./claude-code-proxy
 
-# Run in background
+# 后台运行
 OPENAI_API_KEY="your-key" nohup ./claude-code-proxy &
 ```
 
-## Deployment Instructions
+## 部署说明
 
-### System Requirements
+### 系统要求
 
-- **Memory**: Minimum 512MB RAM
-- **Storage**: Minimum 100MB available space
-- **Network**: Access to OpenAI API
-- **Permissions**: No root privileges required
+- **内存**：至少 512MB RAM
+- **存储**：至少 100MB 可用空间
+- **网络**：能访问 OpenAI API
+- **权限**：无需 root 权限
 
-### Production Environment Deployment
+### 生产环境部署
 
 ```bash
-# 1. Upload binary file to server
+# 1. 上传二进制文件到服务器
 scp claude-code-proxy-single user@server:/opt/claude-proxy/
 
-# 2. Set environment variables
+# 2. 设置环境变量
 cat > /opt/claude-proxy/.env << EOF
 OPENAI_API_KEY=sk-your-actual-key
 ANTHROPIC_API_KEY=your-anthropic-key
@@ -169,7 +169,7 @@ PORT=8082
 LOG_LEVEL=WARNING
 EOF
 
-# 3. Create system service (systemd)
+# 3. 创建系统服务（systemd）
 cat > /etc/systemd/system/claude-proxy.service << EOF
 [Unit]
 Description=Claude Code Proxy
@@ -188,13 +188,13 @@ RestartSec=5
 WantedBy=multi-user.target
 EOF
 
-# 4. Start service
+# 4. 启动服务
 systemctl daemon-reload
 systemctl start claude-proxy
 systemctl enable claude-proxy
 ```
 
-### Docker Container Deployment
+### Docker 容器部署
 
 ```dockerfile
 FROM alpine:latest
@@ -204,150 +204,150 @@ EXPOSE 8082
 CMD ["claude-code-proxy"]
 ```
 
-## Troubleshooting
+## 故障排查
 
-### Common Issues
+### 常见问题
 
-1. **Permission Errors**
+1. **权限错误**
 
    ```bash
-   # Add execution permissions
+   # 添加执行权限
    chmod +x claude-code-proxy
    ```
 
-2. **Missing Dependencies Error**
+2. **缺少依赖的错误**
 
-   - Regenerate spec file to include more hidden imports
-   - Check PyInstaller version compatibility
+   - 重新生成 spec 文件以包含更多隐藏导入
+   - 检查 PyInstaller 版本兼容性
 
-3. **Environment Variables Not Set**
+3. **环境变量未生效**
 
    ```bash
-   # Check environment variables
+   # 检查环境变量
    env | grep -E "(OPENAI|ANTHROPIC)"
    ```
 
-4. **Port Already in Use**
+4. **端口被占用**
 
    ```bash
-   # Find process using port
+   # 查找占用端口的进程
    lsof -i :8082
-   # Or use different port
+   # 或换一个端口
    PORT=8083 ./claude-code-proxy
    ```
 
-5. **Insufficient Memory**
-   - Single-file version requires more memory for decompression
-   - Consider using directory version
+5. **内存不足**
+   - 单文件版解压需要更多内存
+   - 考虑使用目录版
 
-### Log Debugging
+### 日志调试
 
 ```bash
-# Enable detailed logging
+# 启用详细日志
 LOG_LEVEL=DEBUG ./claude-code-proxy
 
-# View system logs
+# 查看系统日志
 journalctl -u claude-proxy -f
 ```
 
-## Performance Optimization
+## 性能优化
 
-### Reducing Binary Size
+### 减小二进制体积
 
-1. **Using UPX Compression** (Windows only)
+1. **使用 UPX 压缩**（仅 Windows）
 
    ```bash
    pyinstaller --onefile --upx-dir=/path/to/upx src/main.py
    ```
 
-2. **Removing Unnecessary Dependencies**
+2. **移除不必要的依赖**
 
-   - Clean up requirements.txt
-   - Use --exclude to exclude large modules
+   - 清理 requirements.txt
+   - 用 --exclude 排除大型模块
 
-3. **Selective Imports**
-   - Import only required modules
-   - Avoid wildcard imports
+3. **选择性导入**
+   - 只导入需要的模块
+   - 避免通配符导入
 
-### Startup Optimization
+### 启动优化
 
 ```bash
-# Preload optimization
+# 预加载优化
 export PYTHONOPTIMIZE=2
 
-# Memory optimization
+# 内存优化
 export PYTHONDONTWRITEBYTECODE=1
 ```
 
-## File Structure Explanation
+## 文件结构说明
 
 ```
 dist/
-├── claude-code-proxy/           # Directory version
-│   ├── claude-code-proxy        # Main executable (6.4MB)
-│   └── _internal/               # Dependencies (49MB)
+├── claude-code-proxy/           # 目录版
+│   ├── claude-code-proxy        # 主可执行文件（6.4MB）
+│   └── _internal/               # 依赖（49MB）
 │       ├── base_library.zip
 │       ├── libpython3.10.so.1.0
 │       └── ...
-└── claude-code-proxy-single     # Single-file version (24MB)
+└── claude-code-proxy-single     # 单文件版（24MB）
 ```
 
-## Version Management
+## 版本管理
 
-### Updating Binaries
+### 更新二进制文件
 
-1. Rebuild the project
-2. Backup old version
-3. Deploy new version
-4. Restart service
+1. 重新构建项目
+2. 备份旧版本
+3. 部署新版本
+4. 重启服务
 
-### Rollback Strategy
+### 回滚策略
 
 ```bash
-# Keep previous version
+# 保留上一版本
 cp claude-code-proxy claude-code-proxy.bak
 
-# Rollback command
+# 回滚命令
 mv claude-code-proxy.bak claude-code-proxy
 systemctl restart claude-proxy
 ```
 
-## Security Considerations
+## 安全考量
 
-1. **API Key Security**
+1. **API 密钥安全**
 
-   - Use environment variables instead of hardcoding
-   - Rotate keys regularly
-   - Restrict file permissions
+   - 用环境变量而非硬编码
+   - 定期轮换密钥
+   - 限制文件权限
 
-2. **Network Security**
+2. **网络安全**
 
-   - Use HTTPS
-   - Configure firewall rules
-   - Monitor access logs
+   - 使用 HTTPS
+   - 配置防火墙规则
+   - 监控访问日志
 
-3. **System Security**
-   - Run under non-root user
-   - Update system regularly
-   - Monitor resource usage
+3. **系统安全**
+   - 以非 root 用户运行
+   - 定期更新系统
+   - 监控资源使用
 
-## Next Steps
+## 下一步
 
-1. **Testing**: Validate functionality in target environment
-2. **Monitoring**: Set up log rotation and monitoring
-3. **Backup**: Regularly backup configurations and binaries
-4. **Documentation**: Update deployment and maintenance documentation
+1. **测试**：在目标环境中验证功能
+2. **监控**：配置日志轮转与监控
+3. **备份**：定期备份配置和二进制文件
+4. **文档**：更新部署与维护文档
 
-## Support Contact
+## 支持联系
 
-If you encounter issues, please check:
+遇到问题时请检查：
 
-1. System logs: `journalctl -u claude-proxy`
-2. Application logs: Check stdout/stderr output
-3. Network connectivity: Test API endpoint connectivity
-4. Dependency integrity: Verify binary file integrity
+1. 系统日志：`journalctl -u claude-proxy`
+2. 应用日志：检查 stdout/stderr 输出
+3. 网络连通性：测试 API 端点连通性
+4. 依赖完整性：验证二进制文件完整性
 
 ---
 
-_Last updated: August 22, 2024_
-_PyInstaller version: 6.15.0_
+_最后更新：2024 年 8 月 22 日_
+_PyInstaller 版本：6.15.0_
