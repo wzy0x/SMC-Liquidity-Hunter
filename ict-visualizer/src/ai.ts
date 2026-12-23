@@ -8,7 +8,6 @@
  */
 import { init, registerOverlay } from "klinecharts";
 import { buildReport } from "../../artifacts/api-server/src/lib/smc/report.js";
-import { selectKeyAnnotations } from "./declutter.js";
 import type { Candle, SmcReport } from "../../artifacts/api-server/src/lib/smc/types.js";
 
 // ── 类型 ──────────────────────────────────────────────────────────────────────
@@ -121,6 +120,8 @@ const C = {
   orange: "#fb923c",
   lightBlue: "#38bdf8",
   lime: "#a3e635",
+  trendSupport: "#2dd4bf",
+  trendResist: "#fb7185",
   aiFillBear: "rgba(192,132,252,0.09)",
   aiFillBull: "rgba(34,211,238,0.09)",
   aiZoneBear: "#c084fc",
@@ -471,6 +472,70 @@ function addVolumePane(): void {
   }
 }
 
+// ── 自定义 Overlay：斜向趋势线（两点连线 + 末端标签） ─────────────────────────
+registerOverlay({
+  name: "smcTrend",
+  totalStep: 3,
+  needDefaultPointFigure: false,
+  needDefaultXAxisFigure: false,
+  needDefaultYAxisFigure: false,
+  createPointFigures: ({ coordinates, overlay }: any) => {
+    const data = (overlay.extendData ?? {}) as {
+      label?: string;
+      color?: string;
+      dashed?: boolean;
+      above?: boolean;
+    };
+    if (!coordinates || coordinates.length < 2) return [];
+    const [p0, p1] = coordinates;
+    const color = data.color ?? C.trendSupport;
+    const figures: any[] = [
+      {
+        type: "line",
+        attrs: {
+          coordinates: [
+            { x: p0.x, y: p0.y },
+            { x: p1.x, y: p1.y },
+          ],
+        },
+        styles: {
+          style: data.dashed ? "dashed" : "solid",
+          color,
+          size: 1.5,
+          dashedValue: [6, 4],
+        },
+        ignoreEvent: true,
+      },
+    ];
+    if (data.label) {
+      figures.push({
+        type: "text",
+        attrs: {
+          x: p1.x + 4,
+          y: data.above ? p1.y - 3 : p1.y + 3,
+          text: data.label,
+          align: "left",
+          baseline: data.above ? "bottom" : "top",
+        },
+        styles: {
+          style: "fill",
+          color,
+          size: 9,
+          family: FONT,
+          weight: "bold",
+          backgroundColor: "rgba(11,17,24,0.78)",
+          paddingLeft: 3,
+          paddingRight: 3,
+          paddingTop: 1,
+          paddingBottom: 1,
+        },
+        ignoreEvent: true,
+      });
+    }
+    return figures;
+  },
+});
+
 // ── AI 标注 → Overlay ─────────────────────────────────────────────────────────
 
 function buildAiOverlays(ai: AiData, candles: Candle[]): any[] {
@@ -620,17 +685,21 @@ function buildAiOverlays(ai: AiData, candles: Candle[]): any[] {
 
 function buildEngineOverlays(r: SmcReport, breaksOnly: boolean): any[] {
   const out: any[] = [];
-  // report.candles 只是最近 100 根切片，引擎的 pivot/break/OB/FVG index 相对完整序列；
-  // 显著性指标与时间戳对齐必须使用完整 500 根 K 线。
+  // 注意：report.candles 只是最近 100 根切片，引擎的 pivot/break/OB/FVG index 相对完整序列；
+  // 时间戳对齐必须使用完整 500 根 K 线。
   const candles = state.dataset?.candles ?? r.candles;
   const last = candles[candles.length - 1];
   const lastMs = last.time * 1000;
-  // 与主页面一致：代码引擎视图也用显著位模式（成交量 + 波动筛选）
-  const sel = selectKeyAnnotations(r, candles, "focus");
+  // 与主页面一致：显示引擎原始全部标注，不做量能 / 波动筛选
+  const pivots = r.structure.pivots;
+  const breaks = r.structure.breaks;
+  const activeObs = r.orderBlocks.filter((o) => o.valid && !o.isMitigated);
+  const activeFvgs = r.fvg.filter((g) => g.fillFraction < 0.5);
+  const activePools = r.liquidity.pools.filter((p) => !p.wasSwept);
 
   if (!breaksOnly) {
-    // 摆动点（关键锚点）
-    for (const p of sel.pivots) {
+    // 摆动点
+    for (const p of pivots) {
       const isHigh = p.type === "HH" || p.type === "LH";
       const c = candles.find((x) => x.time === p.time);
       out.push({
@@ -649,8 +718,8 @@ function buildEngineOverlays(r: SmcReport, breaksOnly: boolean): any[] {
       });
     }
 
-    // 活跃订单块（关键位）
-    for (const ob of sel.obs) {
+    // 活跃订单块
+    for (const ob of activeObs) {
       const bullish = ob.type === "bullish";
       out.push({
         name: "smcZone",
@@ -672,8 +741,8 @@ function buildEngineOverlays(r: SmcReport, breaksOnly: boolean): any[] {
       });
     }
 
-    // 活跃 FVG（关键位）
-    for (const g of sel.fvgs) {
+    // 活跃 FVG
+    for (const g of activeFvgs) {
       const bullish = g.type === "bullish";
       out.push({
         name: "smcZone",
@@ -695,8 +764,8 @@ function buildEngineOverlays(r: SmcReport, breaksOnly: boolean): any[] {
       });
     }
 
-    // 活跃流动性池（关键位）
-    for (const p of sel.pools) {
+    // 活跃流动性池
+    for (const p of activePools) {
       const isBsl = p.type === "BSL" || p.type === "EQH";
       const isEq = p.type === "EQH" || p.type === "EQL";
       const color = isEq ? "#facc15" : isBsl ? C.up : C.down;
@@ -714,6 +783,26 @@ function buildEngineOverlays(r: SmcReport, breaksOnly: boolean): any[] {
           labelAt: "end",
           above: isBsl,
           size: 9,
+        },
+        lock: true,
+        zLevel: 3,
+      });
+    }
+
+    // 斜向趋势线（上升低点连线 / 下降高点连线）
+    for (const tl of r.trendlines ?? []) {
+      const isSupport = tl.kind === "support";
+      out.push({
+        name: "smcTrend",
+        points: [
+          { timestamp: tl.startTime * 1000, value: tl.startPrice },
+          { timestamp: tl.endTime * 1000, value: tl.endPrice },
+        ],
+        extendData: {
+          label: `引擎 ${isSupport ? "上升趋势线" : "下降趋势线"} ${tl.touches}触${tl.broken ? " · 已破" : ""}`,
+          color: isSupport ? C.trendSupport : C.trendResist,
+          dashed: tl.broken,
+          above: !isSupport,
         },
         lock: true,
         zLevel: 3,
@@ -742,8 +831,8 @@ function buildEngineOverlays(r: SmcReport, breaksOnly: boolean): any[] {
     }
   }
 
-  // BOS / CHoCH（引擎全部模式与叠加模式都画；关键位模式下同段连续同向突破只留最后一根）
-  for (const b of sel.breaks) {
+  // BOS / CHoCH（引擎全部模式与叠加模式都画）
+  for (const b of breaks) {
     const bullish = b.direction === "bullish";
     const color = b.type === "BOS" ? C.gold : C.purple;
     let startTime = b.time;

@@ -14806,6 +14806,133 @@
     return { detected: false, type: null, confidence: 0, time: null, primarySymbol, correlatedSymbol };
   }
 
+  // artifacts/api-server/src/lib/smc/trendlines.ts
+  function calcATR3(candles, period) {
+    const atr = new Array(candles.length).fill(0);
+    let prevAtr = 0;
+    for (let i = 1; i < candles.length; i++) {
+      const c = candles[i];
+      const pc = candles[i - 1].close;
+      const tr = Math.max(c.high - c.low, Math.abs(c.high - pc), Math.abs(c.low - pc));
+      if (i < period) {
+        prevAtr = i === 1 ? tr : (prevAtr * (i - 1) + tr) / i;
+      } else {
+        prevAtr = (prevAtr * (period - 1) + tr) / period;
+      }
+      atr[i] = prevAtr;
+    }
+    if (candles.length > 1 && atr[0] === 0) atr[0] = atr[1];
+    return atr;
+  }
+  function analyzeTrendlines(candles, pivots, timeframe = "4h") {
+    const n = candles.length;
+    if (n < 12 || pivots.length < 4) return [];
+    const atrPeriod = SMC_CONFIG.atrPeriodPerTf[timeframe] ?? SMC_CONFIG.atrPeriod;
+    const atr = calcATR3(candles, atrPeriod);
+    const atrRef = atr[n - 1] || 1;
+    const sorted = [...pivots].sort((a, b) => a.index - b.index);
+    const lows = sorted.filter((p) => p.type === "HL" || p.type === "LL" || p.price <= candles[p.index].low);
+    const highs = sorted.filter((p) => p.type === "HH" || p.type === "LH" || p.price >= candles[p.index].high);
+    const tolAt = (k) => Math.max(candles[k].close * 12e-4, atr[k] * 0.2);
+    const lineAt = (startIdx, startPrice, slope, k) => startPrice + slope * (k - startIdx);
+    function bestLine(anchors, kind) {
+      if (anchors.length < 2) return null;
+      const pool = anchors.slice(-12);
+      let best = null;
+      for (let a = 0; a < pool.length - 1; a++) {
+        for (let b = a + 1; b < pool.length; b++) {
+          const p0 = pool[a];
+          const p1 = pool[b];
+          const dx = p1.index - p0.index;
+          if (dx < 4) continue;
+          if (n - 1 - p0.index < 8) continue;
+          const slope = (p1.price - p0.price) / dx;
+          if (kind === "support" && slope <= 0) continue;
+          if (kind === "resistance" && slope >= 0) continue;
+          const absSlope = Math.abs(slope);
+          if (absSlope < atrRef * 0.02 || absSlope > atrRef * 1.2) continue;
+          let valid = true;
+          for (let k = p0.index + 1; k < p1.index; k++) {
+            const lp = lineAt(p0.index, p0.price, slope, k);
+            const tol = tolAt(k);
+            if (kind === "support" && candles[k].low < lp - tol) {
+              valid = false;
+              break;
+            }
+            if (kind === "resistance" && candles[k].high > lp + tol) {
+              valid = false;
+              break;
+            }
+          }
+          if (!valid) continue;
+          let touches = 2;
+          let lastTouch = p1.index;
+          let lastCounted = p1.index;
+          let brokenIndex = null;
+          for (let k = p0.index + 1; k < n; k++) {
+            if (k === p0.index || k === p1.index) continue;
+            const lp = lineAt(p0.index, p0.price, slope, k);
+            const tol = tolAt(k);
+            const c = candles[k];
+            if (k > p1.index) {
+              if (kind === "support" && c.close < lp - tol) {
+                brokenIndex = k;
+                break;
+              }
+              if (kind === "resistance" && c.close > lp + tol) {
+                brokenIndex = k;
+                break;
+              }
+            }
+            const wick = kind === "support" ? c.low : c.high;
+            if (Math.abs(wick - lp) <= tol) {
+              const reacted = kind === "support" ? c.close > lp : c.close < lp;
+              if (reacted && k - lastCounted >= 3) {
+                touches++;
+                lastCounted = k;
+              }
+              lastTouch = k;
+            }
+          }
+          const endIndex = brokenIndex ?? n - 1;
+          if (endIndex - p0.index < 8) continue;
+          const spanRatio = (endIndex - p0.index) / n;
+          const broken = brokenIndex !== null;
+          const recentBonus = endIndex >= n - 30 ? 1 : 0;
+          const freshTouch = lastTouch >= n - 30 ? 0.8 : 0;
+          const score = touches * 2.2 + spanRatio * 4 - (broken ? 2.5 : 0) + recentBonus + freshTouch;
+          const confidence = Math.min(
+            0.95,
+            Math.max(0.05, 0.3 + touches * 0.12 + spanRatio * 0.25 - (broken ? 0.12 : 0))
+          );
+          const line2 = {
+            kind,
+            direction: slope > 0 ? "ascending" : "descending",
+            startIndex: p0.index,
+            startTime: p0.time,
+            startPrice: p0.price,
+            endIndex,
+            endTime: candles[endIndex].time,
+            endPrice: lineAt(p0.index, p0.price, slope, endIndex),
+            slope,
+            touches,
+            broken,
+            brokenIndex,
+            confidence
+          };
+          if (!best || score > best.score) best = { line: line2, score };
+        }
+      }
+      return best?.line ?? null;
+    }
+    const out = [];
+    const support = bestLine(lows, "support");
+    if (support) out.push(support);
+    const resistance = bestLine(highs, "resistance");
+    if (resistance) out.push(resistance);
+    return out.sort((a, b) => b.confidence - a.confidence);
+  }
+
   // artifacts/api-server/src/lib/smc/report.ts
   function getSessionHour(candles) {
     return new Date(candles[candles.length - 1].time * 1e3).getUTCHours();
@@ -14969,6 +15096,7 @@
           correlatedSymbol: options.correlatedSymbol ?? null
         },
         draw: [],
+        trendlines: [],
         narrative: "No candle data available for analysis.",
         sessionState: "No data"
       };
@@ -14979,6 +15107,7 @@
     const orderBlocks = analyzeOrderBlocks(candles, fvg);
     const pdArray = analyzePdArray(candles, timeframe);
     const dailyBias = analyzeDailyBias(options.dailyCandles ?? []);
+    const trendlines = analyzeTrendlines(candles, structure.pivots, timeframe);
     const bias2 = structure.bias !== "neutral" ? structure.bias : dailyBias.bias;
     for (const ob of orderBlocks) {
       if (ob.type === (bias2 === "bullish" ? "bullish" : "bearish")) {
@@ -15096,211 +15225,11 @@
       pdArray,
       dailyBias,
       smt,
-      draw: draw.slice(0, 5)
+      draw: draw.slice(0, 5),
+      trendlines
     };
     const narrative = buildMarketNarrative(partial);
     return { ...partial, narrative, sessionState };
-  }
-
-  // ict-visualizer/src/declutter.ts
-  var metricKeys = {
-    pivot: (p) => `pivot:${p.index}`,
-    break: (b) => `break:${b.type}:${b.time}`,
-    ob: (o) => `ob:${o.index}`,
-    fvg: (g) => `fvg:${g.index}`,
-    pool: (p) => `pool:${p.type}:${p.index}`
-  };
-  var VOL_LOOKBACK = 20;
-  var SIGNIFICANT_SCORE = 1.05;
-  var STRONG_BODY_ATR = 1.4;
-  var SPIKE_VOL = 1.8;
-  var SPIKE_RANGE_ATR = 1.2;
-  var PIVOT_KEEP_MAX = 8;
-  var BREAK_KEEP_MAX = 6;
-  var OB_KEEP_MAX = 3;
-  var FVG_KEEP_MAX = 3;
-  var POOL_KEEP_MAX = 4;
-  var OB_MIN_HEIGHT_ATR = 0.3;
-  var FVG_MIN_HEIGHT_ATR = 0.4;
-  function atrAt(candles, period = SMC_CONFIG.atrPeriod) {
-    const n = candles.length;
-    if (n < 2) return 0;
-    const start = Math.max(1, n - period);
-    let sum = 0;
-    for (let i = start; i < n; i++) {
-      const c = candles[i];
-      const pc = candles[i - 1].close;
-      sum += Math.max(c.high - c.low, Math.abs(c.high - pc), Math.abs(c.low - pc));
-    }
-    return sum / (n - start);
-  }
-  function calcBarMetrics(candles) {
-    const n = candles.length;
-    const period = SMC_CONFIG.atrPeriod;
-    const out = new Array(n);
-    const tr = new Array(n).fill(0);
-    for (let i = 1; i < n; i++) {
-      const c = candles[i];
-      const pc = candles[i - 1].close;
-      tr[i] = Math.max(c.high - c.low, Math.abs(c.high - pc), Math.abs(c.low - pc));
-    }
-    const atr = new Array(n).fill(0);
-    let trSum = 0;
-    for (let i = 1; i < n; i++) {
-      if (i <= period) {
-        trSum += tr[i];
-        atr[i] = trSum / i;
-      } else {
-        atr[i] = (atr[i - 1] * (period - 1) + tr[i]) / period;
-      }
-    }
-    if (n > 1 && atr[0] === 0) atr[0] = atr[1];
-    let volSum = 0;
-    for (let i = 0; i < n; i++) {
-      const c = candles[i];
-      const count = Math.min(i, VOL_LOOKBACK);
-      const avgVol = count > 0 ? volSum / count : 0;
-      const volRatio = avgVol > 0 ? c.volume / avgVol : 1;
-      const a = atr[i] || 1;
-      const bodyAtr = Math.abs(c.close - c.open) / a;
-      const rangeAtr = (c.high - c.low) / a;
-      const volFactor = Math.min(2, Math.max(0.35, volRatio / 1.5));
-      const priceReaction = Math.max(bodyAtr, rangeAtr * 0.65);
-      const score = priceReaction * (0.55 + 0.45 * volFactor);
-      out[i] = { index: i, time: c.time, volRatio, bodyAtr, rangeAtr, atr: atr[i], score };
-      volSum += c.volume;
-      if (i >= VOL_LOOKBACK) volSum -= candles[i - VOL_LOOKBACK].volume;
-    }
-    return out;
-  }
-  function isSignificantBar(m) {
-    if (!m) return false;
-    return m.score >= SIGNIFICANT_SCORE || m.bodyAtr >= STRONG_BODY_ATR || m.volRatio >= SPIKE_VOL && m.rangeAtr >= SPIKE_RANGE_ATR;
-  }
-  function metricsAt(metrics, index) {
-    if (index < 0 || index >= metrics.length) return void 0;
-    return metrics[index];
-  }
-  function peakIn(metrics, from, to) {
-    let best;
-    const end = Math.min(metrics.length - 1, to);
-    for (let i = Math.max(0, from); i <= end; i++) {
-      const m = metrics[i];
-      if (!best || m.score > best.score) best = m;
-    }
-    return best;
-  }
-  function breakAnchorIndex(b, pivots) {
-    for (let i = pivots.length - 1; i >= 0; i--) {
-      const p = pivots[i];
-      if (p.index < b.index && Math.abs(p.price - b.price) <= 1e-6) return p.index;
-    }
-    return -1;
-  }
-  function fillMetrics(metrics, key, m) {
-    if (m) metrics[key] = m;
-  }
-  function selectKeyAnnotations(report, candles, density) {
-    const last = candles[candles.length - 1];
-    const price = last?.close ?? report.currentPrice;
-    const atr = atrAt(candles);
-    const barMetrics = calcBarMetrics(candles);
-    const metrics = {};
-    const allActiveObs = report.orderBlocks.filter((o) => o.valid && !o.isMitigated);
-    const allActiveFvgs = report.fvg.filter((g) => g.fillFraction < 0.5);
-    const allActivePools = report.liquidity.pools.filter((p) => !p.wasSwept);
-    if (density === "all" || !Number.isFinite(price) || atr <= 0) {
-      const above2 = allActivePools.filter((p) => p.price > price).sort((a, b) => a.price - b.price);
-      const below2 = allActivePools.filter((p) => p.price < price).sort((a, b) => b.price - a.price);
-      for (const p of report.structure.pivots) fillMetrics(metrics, metricKeys.pivot(p), barMetrics[p.index]);
-      for (const b of report.structure.breaks) fillMetrics(metrics, metricKeys.break(b), barMetrics[b.index]);
-      for (const o of allActiveObs) {
-        fillMetrics(metrics, metricKeys.ob(o), peakIn(barMetrics, o.index + 1, o.index + SMC_CONFIG.obLookForward));
-      }
-      for (const g of allActiveFvgs) fillMetrics(metrics, metricKeys.fvg(g), barMetrics[g.index]);
-      for (const p of allActivePools) fillMetrics(metrics, metricKeys.pool(p), barMetrics[p.index]);
-      return {
-        density: "all",
-        pivots: report.structure.pivots,
-        breaks: report.structure.breaks,
-        obs: allActiveObs,
-        fvgs: allActiveFvgs,
-        pools: allActivePools,
-        nearestBSL: above2[0] ?? report.liquidity.nearestBSL ?? null,
-        nearestSSL: below2[0] ?? report.liquidity.nearestSSL ?? null,
-        hidden: { pivots: 0, breaks: 0, obs: 0, fvgs: 0, pools: 0 },
-        atr,
-        metrics
-      };
-    }
-    const breakPeak = (b) => peakIn(barMetrics, b.index - 1, b.index + 2);
-    const breaks = report.structure.breaks.filter((b) => isSignificantBar(breakPeak(b))).sort((a, b) => (breakPeak(b)?.score ?? 0) - (breakPeak(a)?.score ?? 0)).slice(0, BREAK_KEEP_MAX).sort((a, b) => a.index - b.index);
-    for (const b of breaks) fillMetrics(metrics, metricKeys.break(b), breakPeak(b));
-    const obScored = allActiveObs.map((o) => {
-      const localAtr = metricsAt(barMetrics, o.index)?.atr ?? atr;
-      const impulse = peakIn(barMetrics, o.index + 1, o.index + SMC_CONFIG.obLookForward);
-      const lo = Math.min(o.proximal, o.distal);
-      const hi = Math.max(o.proximal, o.distal);
-      const heightOk = hi - lo >= OB_MIN_HEIGHT_ATR * localAtr;
-      return { o, m: impulse, keep: heightOk && isSignificantBar(impulse) };
-    }).filter((x) => x.keep).sort((a, b) => (b.m?.score ?? 0) - (a.m?.score ?? 0)).slice(0, OB_KEEP_MAX);
-    const obs = obScored.map((x) => x.o);
-    for (const x of obScored) fillMetrics(metrics, metricKeys.ob(x.o), x.m);
-    const fvgScored = allActiveFvgs.map((g) => {
-      const m = metricsAt(barMetrics, g.index);
-      const localAtr = m?.atr ?? atr;
-      return { g, m, keep: !!m && g.top - g.bottom >= FVG_MIN_HEIGHT_ATR * localAtr && isSignificantBar(m) };
-    }).filter((x) => x.keep).sort((a, b) => (b.m?.score ?? 0) - (a.m?.score ?? 0)).slice(0, FVG_KEEP_MAX);
-    const fvgs = fvgScored.map((x) => x.g);
-    for (const x of fvgScored) fillMetrics(metrics, metricKeys.fvg(x.g), x.m);
-    const poolScored = allActivePools.map((p) => {
-      const m = metricsAt(barMetrics, p.index);
-      return { p, m, keep: isSignificantBar(m) };
-    }).filter((x) => x.keep).sort((a, b) => (b.m?.score ?? 0) - (a.m?.score ?? 0)).slice(0, POOL_KEEP_MAX);
-    const pools = poolScored.map((x) => x.p);
-    for (const x of poolScored) fillMetrics(metrics, metricKeys.pool(x.p), x.m);
-    const allPivots = report.structure.pivots;
-    const anchorIdx = /* @__PURE__ */ new Set();
-    for (const b of breaks) {
-      const idx = breakAnchorIndex(b, allPivots);
-      if (idx >= 0) anchorIdx.add(idx);
-    }
-    const picked = /* @__PURE__ */ new Map();
-    for (const p of allPivots) {
-      if (anchorIdx.has(p.index)) {
-        picked.set(p.index, p);
-        fillMetrics(metrics, metricKeys.pivot(p), peakIn(barMetrics, p.index, p.index + 2));
-      }
-    }
-    const pivotPeak = (p) => peakIn(barMetrics, p.index, p.index + 2);
-    const scoredPivots = allPivots.filter((p) => !anchorIdx.has(p.index) && isSignificantBar(pivotPeak(p))).sort((a, b) => (pivotPeak(b)?.score ?? 0) - (pivotPeak(a)?.score ?? 0)).slice(0, Math.max(0, PIVOT_KEEP_MAX - picked.size));
-    for (const p of scoredPivots) {
-      picked.set(p.index, p);
-      fillMetrics(metrics, metricKeys.pivot(p), pivotPeak(p));
-    }
-    const coveredByPool = (p) => pools.some((pool) => Math.abs(pool.price - p.price) <= Math.max(1e-6, p.price * 2e-4));
-    const pivots = [...picked.values()].sort((a, b) => a.index - b.index).filter((p) => !coveredByPool(p));
-    const above = pools.filter((p) => p.price > price).sort((a, b) => a.price - b.price);
-    const below = pools.filter((p) => p.price < price).sort((a, b) => b.price - a.price);
-    return {
-      density: "focus",
-      pivots,
-      breaks,
-      obs,
-      fvgs,
-      pools,
-      nearestBSL: above[0] ?? null,
-      nearestSSL: below[0] ?? null,
-      hidden: {
-        pivots: Math.max(0, report.structure.pivots.length - pivots.length),
-        breaks: Math.max(0, report.structure.breaks.length - breaks.length),
-        obs: Math.max(0, allActiveObs.length - obs.length),
-        fvgs: Math.max(0, allActiveFvgs.length - fvgs.length),
-        pools: Math.max(0, allActivePools.length - pools.length)
-      },
-      atr,
-      metrics
-    };
   }
 
   // ict-visualizer/src/ai.ts
@@ -15320,6 +15249,8 @@
     orange: "#fb923c",
     lightBlue: "#38bdf8",
     lime: "#a3e635",
+    trendSupport: "#2dd4bf",
+    trendResist: "#fb7185",
     aiFillBear: "rgba(192,132,252,0.09)",
     aiFillBull: "rgba(34,211,238,0.09)",
     aiZoneBear: "#c084fc",
@@ -15603,6 +15534,63 @@
       console.warn("\u6210\u4EA4\u91CF\u526F\u56FE\u521B\u5EFA\u5931\u8D25", err);
     }
   }
+  registerOverlay({
+    name: "smcTrend",
+    totalStep: 3,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    createPointFigures: ({ coordinates, overlay }) => {
+      const data = overlay.extendData ?? {};
+      if (!coordinates || coordinates.length < 2) return [];
+      const [p0, p1] = coordinates;
+      const color = data.color ?? C.trendSupport;
+      const figures2 = [
+        {
+          type: "line",
+          attrs: {
+            coordinates: [
+              { x: p0.x, y: p0.y },
+              { x: p1.x, y: p1.y }
+            ]
+          },
+          styles: {
+            style: data.dashed ? "dashed" : "solid",
+            color,
+            size: 1.5,
+            dashedValue: [6, 4]
+          },
+          ignoreEvent: true
+        }
+      ];
+      if (data.label) {
+        figures2.push({
+          type: "text",
+          attrs: {
+            x: p1.x + 4,
+            y: data.above ? p1.y - 3 : p1.y + 3,
+            text: data.label,
+            align: "left",
+            baseline: data.above ? "bottom" : "top"
+          },
+          styles: {
+            style: "fill",
+            color,
+            size: 9,
+            family: FONT,
+            weight: "bold",
+            backgroundColor: "rgba(11,17,24,0.78)",
+            paddingLeft: 3,
+            paddingRight: 3,
+            paddingTop: 1,
+            paddingBottom: 1
+          },
+          ignoreEvent: true
+        });
+      }
+      return figures2;
+    }
+  });
   function buildAiOverlays(ai, candles) {
     const out = [];
     const last = candles[candles.length - 1];
@@ -15739,9 +15727,13 @@
     const candles = state.dataset?.candles ?? r.candles;
     const last = candles[candles.length - 1];
     const lastMs = last.time * 1e3;
-    const sel = selectKeyAnnotations(r, candles, "focus");
+    const pivots = r.structure.pivots;
+    const breaks = r.structure.breaks;
+    const activeObs = r.orderBlocks.filter((o) => o.valid && !o.isMitigated);
+    const activeFvgs = r.fvg.filter((g) => g.fillFraction < 0.5);
+    const activePools = r.liquidity.pools.filter((p) => !p.wasSwept);
     if (!breaksOnly) {
-      for (const p of sel.pivots) {
+      for (const p of pivots) {
         const isHigh = p.type === "HH" || p.type === "LH";
         const c = candles.find((x) => x.time === p.time);
         out.push({
@@ -15759,7 +15751,7 @@
           zLevel: 3
         });
       }
-      for (const ob of sel.obs) {
+      for (const ob of activeObs) {
         const bullish = ob.type === "bullish";
         out.push({
           name: "smcZone",
@@ -15780,7 +15772,7 @@
           zLevel: 2
         });
       }
-      for (const g of sel.fvgs) {
+      for (const g of activeFvgs) {
         const bullish = g.type === "bullish";
         out.push({
           name: "smcZone",
@@ -15801,7 +15793,7 @@
           zLevel: 2
         });
       }
-      for (const p of sel.pools) {
+      for (const p of activePools) {
         const isBsl = p.type === "BSL" || p.type === "EQH";
         const isEq = p.type === "EQH" || p.type === "EQL";
         const color = isEq ? "#facc15" : isBsl ? C.up : C.down;
@@ -15819,6 +15811,24 @@
             labelAt: "end",
             above: isBsl,
             size: 9
+          },
+          lock: true,
+          zLevel: 3
+        });
+      }
+      for (const tl of r.trendlines ?? []) {
+        const isSupport = tl.kind === "support";
+        out.push({
+          name: "smcTrend",
+          points: [
+            { timestamp: tl.startTime * 1e3, value: tl.startPrice },
+            { timestamp: tl.endTime * 1e3, value: tl.endPrice }
+          ],
+          extendData: {
+            label: `\u5F15\u64CE ${isSupport ? "\u4E0A\u5347\u8D8B\u52BF\u7EBF" : "\u4E0B\u964D\u8D8B\u52BF\u7EBF"} ${tl.touches}\u89E6${tl.broken ? " \xB7 \u5DF2\u7834" : ""}`,
+            color: isSupport ? C.trendSupport : C.trendResist,
+            dashed: tl.broken,
+            above: !isSupport
           },
           lock: true,
           zLevel: 3
@@ -15844,7 +15854,7 @@
         }
       }
     }
-    for (const b of sel.breaks) {
+    for (const b of breaks) {
       const bullish = b.direction === "bullish";
       const color = b.type === "BOS" ? C.gold : C.purple;
       let startTime = b.time;

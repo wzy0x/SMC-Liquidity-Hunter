@@ -133,6 +133,30 @@ export interface DrawTarget {
   evidence: string[];
 }
 
+export interface Trendline {
+  /** 斜向趋势线类型：support = 摆动低点连成的支撑线（上升），resistance = 摆动高点连成的阻力线（下降） */
+  kind: "support" | "resistance";
+  /** 方向：ascending = 斜率向上，descending = 斜率向下 */
+  direction: "ascending" | "descending";
+  /** 第一个锚点（摆动低点 / 高点） */
+  startIndex: number;
+  startTime: number;
+  startPrice: number;
+  /** 线段终点：未破线时延伸到最后一根 K 线，破线时到破线 K 线 */
+  endIndex: number;
+  endTime: number;
+  endPrice: number;
+  /** 每根 K 线的价格斜率（价格单位 / bar），线上任意 index 的价格 = startPrice + slope × (index - startIndex) */
+  slope: number;
+  /** 沿线触及次数（含两个锚点；影线进入容差带即算一次触碰） */
+  touches: number;
+  /** 是否已被收盘价有效跌破 / 突破 */
+  broken: boolean;
+  brokenIndex: number | null;
+  /** 置信度 0–1（触碰次数、跨度、是否破线） */
+  confidence: number;
+}
+
 export interface SmcReport {
   symbol: string;
   market: "crypto" | "forex";
@@ -148,6 +172,8 @@ export interface SmcReport {
   dailyBias: DailyBiasResult;
   smt: SmtDivergence;
   draw: DrawTarget[];
+  /** 斜向趋势线：上升趋势线（摆动低点连线）与下降趋势线（摆动高点连线），最多各一条 */
+  trendlines: Trendline[];
   /** 面向 AI 智能体与界面展示的完整市场叙事 */
   narrative: string;
   /** 当前时段状态，如 London Expansion Bullish */

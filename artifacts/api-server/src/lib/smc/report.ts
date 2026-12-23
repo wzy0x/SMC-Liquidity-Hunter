@@ -6,6 +6,7 @@ import { analyzeFVG } from "./fvg.js";
 import { analyzePdArray } from "./pd-array.js";
 import { analyzeDailyBias } from "./daily-bias.js";
 import { analyzeSMT } from "./smt.js";
+import { analyzeTrendlines } from "./trendlines.js";
 
 export interface BuildReportOptions {
   dailyCandles?: Candle[];
@@ -254,6 +255,7 @@ export function buildReport(
         correlatedSymbol: options.correlatedSymbol ?? null,
       },
       draw: [],
+      trendlines: [],
       narrative: "No candle data available for analysis.",
       sessionState: "No data",
     };
@@ -265,6 +267,7 @@ export function buildReport(
   const orderBlocks = analyzeOrderBlocks(candles, fvg);
   const pdArray    = analyzePdArray(candles, timeframe);
   const dailyBias  = analyzeDailyBias(options.dailyCandles ?? []);
+  const trendlines = analyzeTrendlines(candles, structure.pivots, timeframe);
 
   // 将高周期偏好一致性应用到 OB 置信度（此处偏好已知）
   const bias = structure.bias !== "neutral" ? structure.bias : dailyBias.bias;
@@ -381,6 +384,7 @@ export function buildReport(
     candles: recentCandles,
     structure, liquidity, orderBlocks, fvg, pdArray, dailyBias, smt,
     draw: draw.slice(0, 5),
+    trendlines,
   };
 
   const narrative = buildMarketNarrative(partial as SmcReport);

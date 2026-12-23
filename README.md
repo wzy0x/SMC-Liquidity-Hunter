@@ -2,9 +2,9 @@
 
 基于上游仓库 [wzy0x/SMC-Liquidity-Hunter](https://github.com/wzy0x/SMC-Liquidity-Hunter) 的分支 `feat/ict-visualizer`，只保留我们实际使用的部分：
 
-- **SMC/ICT 引擎**：BOS / CHoCH、订单块 OB、FVG、流动性池 BSL/SSL/EQH/EQL、PD Array、日线偏好、SMT
+- **SMC/ICT 引擎**：BOS / CHoCH、订单块 OB、FVG、流动性池 BSL/SSL/EQH/EQL、斜向趋势线、PD Array、日线偏好、SMT
 - **数据源**：币安 USDT-M 永续（BTCUSDT / ETHUSDT），优先 `fapi` 实时接口，不可达时回退 `data.binance.vision` 官方归档
-- **可视化**：KLineChart v10 页面（`ict-visualizer/`），支持按成交量 + 波动筛选的显著位模式、成交量副图、多品种/多周期切换、AI 读图对照页 `/ai/`
+- **可视化**：KLineChart v10 页面（`ict-visualizer/`），显示引擎全部标注、成交量副图、斜向趋势线、多品种/多周期切换、AI 读图对照页 `/ai/`
 - **审计**：SMC 识别准确性核对脚本与报告（`docs/smc-audit/`）
 
 原项目的 React 前端、Express/MCP 服务、数据库、交易账本、部署脚本、`claude-code-proxy`、设计稿等均已在本分支移除（需要时可在 `main` 或上游仓库查看）。
@@ -19,7 +19,7 @@ artifacts/api-server/src/
 ict-visualizer/
   index.html                  主可视化页面（引擎标注）
   ai/                         AI 读图对照页（/ai/）
-  src/                        页面源码（main.ts / ai.ts / declutter.ts）
+  src/                        页面源码（main.ts / ai.ts）
   scripts/export-data.ts      导出多周期 K 线到 data/
   data/                       已导出的永续 K 线（BTCUSDT / ETHUSDT，1m–1d）
   README.md                   页面说明与精简规则

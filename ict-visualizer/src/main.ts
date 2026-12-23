@@ -13,8 +13,6 @@
 import { init, registerOverlay } from "klinecharts";
 import { buildReport } from "../../artifacts/api-server/src/lib/smc/report.js";
 import type { Candle, SmcReport } from "../../artifacts/api-server/src/lib/smc/types.js";
-import { selectKeyAnnotations, metricKeys, SIGNIFICANCE_RULE } from "./declutter.js";
-import type { BarMetrics, Density } from "./declutter.js";
 
 // ── 颜色（红涨绿跌） ──────────────────────────────────────────────────────────
 const C = {
@@ -36,6 +34,8 @@ const C = {
   smt: "#22d3ee",
   swingHigh: "#fb923c",
   swingLow: "#38bdf8",
+  trendSupport: "#2dd4bf",
+  trendResist: "#fb7185",
 };
 
 const FONT = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
@@ -226,6 +226,70 @@ registerOverlay({
   },
 });
 
+// ── 自定义 Overlay：斜向趋势线（两点连线 + 末端标签） ─────────────────────────
+registerOverlay({
+  name: "smcTrend",
+  totalStep: 3,
+  needDefaultPointFigure: false,
+  needDefaultXAxisFigure: false,
+  needDefaultYAxisFigure: false,
+  createPointFigures: ({ coordinates, overlay }: any) => {
+    const data = (overlay.extendData ?? {}) as {
+      label?: string;
+      color?: string;
+      dashed?: boolean;
+      above?: boolean;
+    };
+    if (!coordinates || coordinates.length < 2) return [];
+    const [p0, p1] = coordinates;
+    const color = data.color ?? C.trendSupport;
+    const figures: any[] = [
+      {
+        type: "line",
+        attrs: {
+          coordinates: [
+            { x: p0.x, y: p0.y },
+            { x: p1.x, y: p1.y },
+          ],
+        },
+        styles: {
+          style: data.dashed ? "dashed" : "solid",
+          color,
+          size: 1.5,
+          dashedValue: [6, 4],
+        },
+        ignoreEvent: true,
+      },
+    ];
+    if (data.label) {
+      figures.push({
+        type: "text",
+        attrs: {
+          x: p1.x + 4,
+          y: data.above ? p1.y - 3 : p1.y + 3,
+          text: data.label,
+          align: "left",
+          baseline: data.above ? "bottom" : "top",
+        },
+        styles: {
+          style: "fill",
+          color,
+          size: 10,
+          family: FONT,
+          weight: "bold",
+          backgroundColor: "rgba(11,17,24,0.78)",
+          paddingLeft: 3,
+          paddingRight: 3,
+          paddingTop: 1,
+          paddingBottom: 1,
+        },
+        ignoreEvent: true,
+      });
+    }
+    return figures;
+  },
+});
+
 // ── 工具 ──────────────────────────────────────────────────────────────────────
 
 function fmtPrice(p: number): string {
@@ -267,21 +331,19 @@ interface LayerState {
   fvg: boolean;
   liquidity: boolean;
   smt: boolean;
+  trendlines: boolean;
 }
 
 const state: {
   symbol: string;
   timeframe: string;
   layers: LayerState;
-  density: Density;
   report: SmcReport | null;
   dataset: DataSet | null;
 } = {
   symbol: "BTCUSDT",
   timeframe: "4h",
-  layers: { swings: true, breaks: true, ob: true, fvg: true, liquidity: true, smt: true },
-  // focus = 关键位模式（默认），all = 引擎原始全部标注
-  density: "focus",
+  layers: { swings: true, breaks: true, ob: true, fvg: true, liquidity: true, smt: true, trendlines: true },
   report: null,
   dataset: null,
 };
@@ -376,36 +438,28 @@ function addVolumePane(): void {
   }
 }
 
-// ── 标注显著性展示 ────────────────────────────────────────────────────────────
-
-function sigTitle(m?: BarMetrics): string {
-  if (!m) return "";
-  return `成交量 ${m.volRatio.toFixed(2)}× 前${SIGNIFICANCE_RULE.volLookback}根均量 · 实体 ${m.bodyAtr.toFixed(2)} ATR · 振幅 ${m.rangeAtr.toFixed(2)} ATR · 综合反应分 ${m.score.toFixed(2)}`;
-}
-
-function sigBadge(m?: BarMetrics): string {
-  if (!m) return "";
-  return `<span class="sig" title="${sigTitle(m)}">量${m.volRatio.toFixed(1)}×·分${m.score.toFixed(2)}</span>`;
-}
-
 // ── 标注绘制 ──────────────────────────────────────────────────────────────────
 
 function applyOverlays(): void {
   if (!chart || !state.report || !state.dataset) return;
   const report = state.report;
   // 注意：report.candles 只是最近 100 根切片，而 pivot/break/OB/FVG/pool 的 index
-  // 都是相对完整 K 线序列的；显著性指标与时间戳对齐必须用完整数据集。
+  // 都是相对完整 K 线序列的；时间戳对齐必须用完整数据集。
   const candles = state.dataset.candles;
   if (candles.length === 0) return;
   const last = candles[candles.length - 1];
   const layers = state.layers;
   const overlays: any[] = [];
-  // 显示层筛选：关键位模式下只保留与现价相关、结构上有意义的标注
-  const sel = selectKeyAnnotations(report, candles, state.density);
+  // 显示引擎原始全部标注（不做量能 / 波动筛选，避免机械过滤漏掉小级别流动性）
+  const pivots = report.structure.pivots;
+  const breaks = report.structure.breaks;
+  const activeObs = report.orderBlocks.filter((o) => o.valid && !o.isMitigated);
+  const activeFvgs = report.fvg.filter((g) => g.fillFraction < 0.5);
+  const activePools = report.liquidity.pools.filter((p) => !p.wasSwept);
 
-  // 1) 摆动点 HH / HL / LH / LL（关键位模式：仅突破锚点 + 最近高低点）
+  // 1) 摆动点 HH / HL / LH / LL
   if (layers.swings) {
-    const recent = sel.pivots;
+    const recent = pivots;
     for (const p of recent) {
       const isHigh = p.type === "HH" || p.type === "LH";
       const color = isHigh ? C.swingHigh : C.swingLow;
@@ -428,7 +482,7 @@ function applyOverlays(): void {
 
   // 2) BOS / CHoCH：从被突破的摆动点画水平线到突破 K 线，并标注
   if (layers.breaks) {
-    for (const b of sel.breaks) {
+    for (const b of breaks) {
       const bullish = b.direction === "bullish";
       const color = b.type === "BOS" ? C.bos : C.choch;
       // 找被突破的摆动点作为起点
@@ -461,7 +515,7 @@ function applyOverlays(): void {
 
   // 3) 订单块（仅绘制有效且未被缓解的）
   if (layers.ob) {
-    for (const ob of sel.obs) {
+    for (const ob of activeObs) {
       const bullish = ob.type === "bullish";
       const color = bullish ? C.obBull : C.obBear;
       overlays.push({
@@ -485,7 +539,7 @@ function applyOverlays(): void {
 
   // 4) FVG（未回补 ≥ 50% 的活跃缺口）
   if (layers.fvg) {
-    for (const g of sel.fvgs) {
+    for (const g of activeFvgs) {
       const bullish = g.type === "bullish";
       const color = bullish ? C.fvgBull : C.fvgBear;
       overlays.push({
@@ -510,7 +564,7 @@ function applyOverlays(): void {
 
   // 5) 流动性池（未取走的活跃池）
   if (layers.liquidity) {
-    for (const p of sel.pools) {
+    for (const p of activePools) {
       const isBsl = p.type === "BSL" || p.type === "EQH";
       const isEq = p.type === "EQH" || p.type === "EQL";
       const color = isEq ? C.eq : isBsl ? C.liquidityBsl : C.liquiditySsl;
@@ -527,6 +581,29 @@ function applyOverlays(): void {
           extendRight: true,
           labelAt: "end",
           above: isBsl,
+        },
+        lock: true,
+        zLevel: 2,
+      });
+    }
+  }
+
+  // 5.5) 斜向趋势线（上升低点连线 = 支撑，下降高点连线 = 阻力）
+  if (layers.trendlines) {
+    for (const tl of report.trendlines ?? []) {
+      const isSupport = tl.kind === "support";
+      const color = isSupport ? C.trendSupport : C.trendResist;
+      overlays.push({
+        name: "smcTrend",
+        points: [
+          { timestamp: tl.startTime * 1000, value: tl.startPrice },
+          { timestamp: tl.endTime * 1000, value: tl.endPrice },
+        ],
+        extendData: {
+          label: `${isSupport ? "上升趋势线" : "下降趋势线"} ${tl.touches}触${tl.broken ? " · 已破" : ""}`,
+          color,
+          dashed: tl.broken,
+          above: !isSupport,
         },
         lock: true,
         zLevel: 2,
@@ -590,17 +667,13 @@ function renderSidebar(): void {
   if (!el || !summary || !state.report || !state.dataset) return;
   const r = state.report;
   const ds = state.dataset;
-  const sel = selectKeyAnnotations(r, ds.candles, state.density);
   const biasClass = r.structure.bias === "bullish" ? "bull" : r.structure.bias === "bearish" ? "bear" : "neutral";
-  const totalObs = r.orderBlocks.filter((o) => o.valid && !o.isMitigated).length;
-  const totalFvgs = r.fvg.filter((g) => g.fillFraction < 0.5).length;
-  const totalPools = r.liquidity.pools.filter((p) => !p.wasSwept).length;
-  const activeObs = sel.obs;
-  const activeFvgs = sel.fvgs;
-  const activePools = sel.pools;
+  const activeObs = r.orderBlocks.filter((o) => o.valid && !o.isMitigated);
+  const activeFvgs = r.fvg.filter((g) => g.fillFraction < 0.5);
+  const activePools = r.liquidity.pools.filter((p) => !p.wasSwept);
   const pn = r.structure.pivots;
+  const trendlines = r.trendlines ?? [];
   const counts = (t: string) => pn.filter((p) => p.type === t).length;
-  const hiddenTotal = sel.hidden.pivots + sel.hidden.breaks + sel.hidden.obs + sel.hidden.fvgs + sel.hidden.pools;
 
   summary.innerHTML = `
     <div class="sum-row">
@@ -618,78 +691,79 @@ function renderSidebar(): void {
       <span>数据：币安 USDT-M 永续 · ${ds.source === "fapi" ? "fapi 实时" : "官方归档"}</span>
     </div>
     <div class="grid4">
-      <div class="stat"><b>${sel.breaks.length}<i>/${r.structure.breaks.length}</i></b><span>结构突破</span></div>
-      <div class="stat"><b>${activeObs.length}<i>/${totalObs}</i></b><span>活跃 OB</span></div>
-      <div class="stat"><b>${activeFvgs.length}<i>/${totalFvgs}</i></b><span>未回补 FVG</span></div>
-      <div class="stat"><b>${activePools.length}<i>/${totalPools}</i></b><span>活跃流动性</span></div>
+      <div class="stat"><b>${r.structure.breaks.length}</b><span>结构突破</span></div>
+      <div class="stat"><b>${activeObs.length}</b><span>活跃 OB</span></div>
+      <div class="stat"><b>${activeFvgs.length}</b><span>未回补 FVG</span></div>
+      <div class="stat"><b>${activePools.length}</b><span>活跃流动性</span></div>
     </div>
   `;
 
-  const breaksRows = sel.breaks.slice().reverse().map((b) => `
-    <div class="row" data-jump="${b.time}" title="${sigTitle(sel.metrics[metricKeys.break(b)])}">
+  const breaksRows = r.structure.breaks.slice().reverse().map((b) => `
+    <div class="row" data-jump="${b.time}">
       <span class="t">${fmtTime(b.time)}</span>
       <span class="tag ${b.type === "BOS" ? "bos" : "choch"}">${b.type}</span>
       <span class="dir ${b.direction === "bullish" ? "bull" : "bear"}">${b.direction === "bullish" ? "看涨" : "看跌"}</span>
       <span class="p">${fmtPrice(b.price)}</span>
-      ${sigBadge(sel.metrics[metricKeys.break(b)])}
-    </div>`).join("") || `<div class="empty">${state.density === "focus" ? "显著位模式下无结构突破（突破前后均无放量 / 大波动反应）" : "暂无结构突破"}</div>`;
+    </div>`).join("") || `<div class="empty">暂无结构突破</div>`;
 
   const obRows = activeObs.slice().sort((a, b) => b.time - a.time).map((o) => `
-    <div class="row" data-jump="${o.time}" title="${sigTitle(sel.metrics[metricKeys.ob(o)])}">
+    <div class="row" data-jump="${o.time}">
       <span class="tag ${o.type === "bullish" ? "ob-bull" : "ob-bear"}">${o.type === "bullish" ? "看涨OB" : "看跌OB"}</span>
       <span class="p">${fmtPrice(o.proximal)}</span>
       <span class="dim">→ ${fmtPrice(o.distal)}</span>
       <span class="conf">${(o.confidence * 100).toFixed(0)}%</span>
-      ${sigBadge(sel.metrics[metricKeys.ob(o)])}
-    </div>`).join("") || `<div class="empty">${state.density === "focus" ? "无显著脉冲形成的有效订单块（小波动 OB 已忽略）" : "暂无活跃订单块"}</div>`;
+    </div>`).join("") || `<div class="empty">暂无活跃订单块</div>`;
 
   const fvgRows = activeFvgs.slice().reverse().map((g) => `
-    <div class="row" data-jump="${g.time}" title="${sigTitle(sel.metrics[metricKeys.fvg(g)])}">
+    <div class="row" data-jump="${g.time}">
       <span class="tag ${g.type === "bullish" ? "fvg-bull" : "fvg-bear"}">${g.type === "bullish" ? "看涨FVG" : "看跌FVG"}</span>
       <span class="p">${fmtPrice(g.bottom)} – ${fmtPrice(g.top)}</span>
       <span class="dim">回补 ${Math.round(g.fillFraction * 100)}%</span>
-      ${sigBadge(sel.metrics[metricKeys.fvg(g)])}
-    </div>`).join("") || `<div class="empty">${state.density === "focus" ? "无显著位移形成的 FVG（碎缺口已忽略）" : "暂无未回补 FVG"}</div>`;
+    </div>`).join("") || `<div class="empty">暂无未回补 FVG</div>`;
 
   const poolRows = activePools.map((p) => `
-    <div class="row" data-jump="${p.time}" title="${sigTitle(sel.metrics[metricKeys.pool(p)])}">
+    <div class="row" data-jump="${p.time}">
       <span class="tag ${p.type === "BSL" ? "liq-bsl" : p.type === "SSL" ? "liq-ssl" : "liq-eq"}">${p.type}</span>
       <span class="p">${fmtPrice(p.price)}</span>
       <span class="dim">${p.touches} 触 · 扫荡概率 ${(p.probabilityOfSweep * 100).toFixed(0)}%</span>
-      ${sigBadge(sel.metrics[metricKeys.pool(p)])}
-    </div>`).join("") || `<div class="empty">暂无显著流动性池</div>`;
+    </div>`).join("") || `<div class="empty">暂无活跃流动性池</div>`;
+
+  const trendRows = trendlines.map((tl) => `
+    <div class="row" data-jump="${tl.endTime}">
+      <span class="tag ${tl.kind === "support" ? "liq-ssl" : "liq-bsl"}">${tl.kind === "support" ? "上升趋势线" : "下降趋势线"}</span>
+      <span class="p">${fmtPrice(tl.startPrice)} → ${fmtPrice(tl.endPrice)}</span>
+      <span class="dim">${tl.touches} 触 · 置信 ${(tl.confidence * 100).toFixed(0)}%${tl.broken ? " · 已破" : ""}</span>
+    </div>`).join("") || `<div class="empty">暂无斜向趋势线</div>`;
 
   const smtText = r.smt.detected
     ? `<span class="tag smt">${r.smt.type === "bullish_smt" ? "看涨 SMT" : "看跌 SMT"}</span> 置信度 ${(r.smt.confidence * 100).toFixed(0)}% · ${r.smt.time ? fmtTime(r.smt.time) : ""}`
     : `未检测到背离`;
 
-  const rule = SIGNIFICANCE_RULE;
-  const densityLine = state.density === "focus"
-    ? `<span>显著位模式：按成交量 + 波动筛选，已忽略 <b>${hiddenTotal}</b> 个量小 / 波动小或显著度靠后的标注（保留门槛：综合反应分 ≥ ${rule.scoreMin}，或实体 ≥ ${rule.strongBodyAtr} ATR，或量 ≥ ${rule.spikeVol}× 且振幅 ≥ ${rule.spikeRangeAtr} ATR；每类按显著度取最靠前，不按远近）</span><button type="button" data-density="all">显示全部</button>`
-    : `<span>完整模式：显示引擎原始全部标注（不按成交量 / 波动过滤）</span><button type="button" data-density="focus">切回显著位</button>`;
-
   el.innerHTML = `
-    <div class="density-line">${densityLine}</div>
     <details open>
-      <summary>结构突破 BOS / CHoCH <em>${sel.breaks.length} / ${r.structure.breaks.length}</em></summary>
+      <summary>结构突破 BOS / CHoCH <em>${r.structure.breaks.length}</em></summary>
       <div class="rows">${breaksRows}</div>
     </details>
     <details open>
-      <summary>活跃订单块 OB <em>${activeObs.length} / ${totalObs}</em></summary>
+      <summary>活跃订单块 OB <em>${activeObs.length}</em></summary>
       <div class="rows">${obRows}</div>
     </details>
     <details open>
-      <summary>未回补 FVG <em>${activeFvgs.length} / ${totalFvgs}</em></summary>
+      <summary>未回补 FVG <em>${activeFvgs.length}</em></summary>
       <div class="rows">${fvgRows}</div>
     </details>
     <details open>
-      <summary>活跃流动性池 BSL/SSL/EQH/EQL <em>${activePools.length} / ${totalPools}</em></summary>
+      <summary>活跃流动性池 BSL/SSL/EQH/EQL <em>${activePools.length}</em></summary>
       <div class="rows">${poolRows}</div>
+    </details>
+    <details open>
+      <summary>趋势线（斜） <em>${trendlines.length}</em></summary>
+      <div class="rows">${trendRows}</div>
     </details>
     <details>
       <summary>摆动点统计 <em>${pn.length}</em></summary>
       <div class="swing-stats">
-        <span>图上 ${sel.pivots.length}</span>
+        <span>图上 ${pn.length}</span>
         <span>HH ${counts("HH")}</span><span>HL ${counts("HL")}</span><span>LH ${counts("LH")}</span><span>LL ${counts("LL")}</span>
       </div>
     </details>
@@ -707,10 +781,6 @@ function renderSidebar(): void {
     </details>
   `;
 
-  el.querySelectorAll<HTMLButtonElement>("[data-density]").forEach((node) => {
-    node.addEventListener("click", () => setDensity(node.dataset.density as Density));
-  });
-
   el.querySelectorAll<HTMLElement>("[data-jump]").forEach((node) => {
     node.addEventListener("click", () => {
       const t = Number(node.dataset.jump);
@@ -719,29 +789,16 @@ function renderSidebar(): void {
       }
     });
   });
-
-  const cb = document.getElementById("focusMode") as HTMLInputElement | null;
-  if (cb) cb.checked = state.density === "focus";
 }
 
 function updateStatus(): void {
   const statusEl = document.getElementById("status");
   if (!statusEl || !state.report || !state.dataset) return;
   const r = state.report;
-  const selNow = selectKeyAnnotations(r, state.dataset.candles, state.density);
-  const shown = selNow.pivots.length + selNow.breaks.length + selNow.obs.length + selNow.fvgs.length + selNow.pools.length;
-  statusEl.textContent = `已识别：${r.structure.breaks.length} 突破 · ${r.fvg.length} FVG · ${r.orderBlocks.length} OB · ${r.liquidity.pools.length} 流动性池 · 当前显示 ${shown} 个标注（${state.density === "focus" ? "显著位模式：量能+波动筛选" : "完整模式"}）`;
-}
-
-function setDensity(density: Density): void {
-  if (state.density === density) return;
-  state.density = density;
-  if (chart) {
-    try { chart.removeOverlay(); } catch { /* ignore */ }
-    applyOverlays();
-  }
-  renderSidebar();
-  updateStatus();
+  const activeObs = r.orderBlocks.filter((o) => o.valid && !o.isMitigated).length;
+  const activeFvgs = r.fvg.filter((g) => g.fillFraction < 0.5).length;
+  const activePools = r.liquidity.pools.filter((p) => !p.wasSwept).length;
+  statusEl.textContent = `已识别：${r.structure.breaks.length} 突破 · ${r.structure.pivots.length} 摆动点 · ${activeObs} 活跃 OB · ${activeFvgs} 未回补 FVG · ${activePools} 活跃流动性池 · ${(r.trendlines ?? []).length} 趋势线（显示引擎全部标注）`;
 }
 
 // ── 主加载流程 ────────────────────────────────────────────────────────────────
@@ -824,11 +881,6 @@ function bindControls(): void {
       document.querySelectorAll("[data-tf]").forEach((b) => b.classList.toggle("active", b === btn));
       void refresh();
     });
-  });
-
-  const focusCb = document.getElementById("focusMode") as HTMLInputElement | null;
-  focusCb?.addEventListener("change", () => {
-    setDensity(focusCb.checked ? "focus" : "all");
   });
 
   document.querySelectorAll<HTMLInputElement>("[data-layer]").forEach((input) => {
