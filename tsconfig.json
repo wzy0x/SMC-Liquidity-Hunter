@@ -8,6 +8,7 @@
   "include": [
     "ict-visualizer/src",
     "ict-visualizer/scripts",
-    "artifacts/api-server/src"
+    "artifacts/api-server/src",
+    "research/self-evolving"
   ]
 }

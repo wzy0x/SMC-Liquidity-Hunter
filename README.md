@@ -55,6 +55,10 @@ cd ict-visualizer && python -m http.server 8088 --bind 127.0.0.1
 - 页面内 `ict-visualizer/data/*.json` 为静态快照（当前截至 2026-12-21 UTC），不是实时行情。
 - `/ai/` 页的模型标注是视觉模型对固定 500 根 5m K 线的历史读图结果（`ai/ai-BTCUSDT-5m.json`），非实时信号。
 
+## 研究分支
+
+- `research/self-evolving-trader`：参考 [wtiaw/self-evolving-trader](https://github.com/wtiaw/self-evolving-trader) 的闭环思路，把「脚本候选 → AI 有界参数 → 确定性风控 → 模拟盘 → 自动复盘经验卡」接入现有 SMC 引擎。详见 `research/self-evolving/README.md`。
+
 ## 许可
 
 MIT（见 `LICENSE`），保留上游版权。
