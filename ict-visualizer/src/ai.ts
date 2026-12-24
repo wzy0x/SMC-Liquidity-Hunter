@@ -449,17 +449,17 @@ function createChart(): void {
   });
 }
 
-// ── 成交量副图（KLineChart 内置 VOL） ────────────────────────────────────────
+// ── 成交量副图（KLineChart 内置 VOL，仅柱，不画 MA） ────────────────────────────
 
 function addVolumePane(): void {
   if (!chart) return;
   try {
     chart.createIndicator({
       name: "VOL",
+      calcParams: [],
       paneId: "volume",
       styles: {
         bars: [{ upColor: C.up, downColor: C.down, noChangeColor: "#8b98a9" }],
-        lines: [{ color: "#f0b90b" }, { color: "#60a5fa" }, { color: "#c084fc" }],
         tooltip: {
           title: { color: C.muted, size: 11, family: FONT },
           legend: { color: C.muted, size: 11, family: FONT },
@@ -799,7 +799,7 @@ function buildEngineOverlays(r: SmcReport, breaksOnly: boolean): any[] {
           { timestamp: tl.endTime * 1000, value: tl.endPrice },
         ],
         extendData: {
-          label: `引擎 ${isSupport ? "上升趋势线" : "下降趋势线"} ${tl.touches}触${tl.broken ? " · 已破" : ""}`,
+          label: `引擎 ${isSupport ? "上升支撑" : "下降阻力"} ${tl.touches}触 ${tl.angleDeg.toFixed(0)}°${tl.broken ? " · 已破" : ""}`,
           color: isSupport ? C.trendSupport : C.trendResist,
           dashed: tl.broken,
           above: !isSupport,

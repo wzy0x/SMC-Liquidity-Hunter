@@ -31,9 +31,11 @@ interface Candidate {
  *
  * 规则：
  *   1. 两个锚点之间，K 线影线不能有效穿越连线（容差 = max(0.12% × 价格, 0.2 × ATR)）；
- *   2. 锚点之后统计触碰次数：影线进入连线容差带即算一次触碰；
- *   3. 锚点之后若收盘价越过连线（超出容差）则视为破线，线段止于破线 K 线；
- *   4. 按触碰次数、时间跨度、是否靠近当前行情、是否破线综合打分，支撑 / 阻力各取最优一条。
+ *   2. 锚点之后统计触碰次数：影线进入连线容差带即算一次触碰，至少 3 触（多触点）；
+ *   3. 倾斜角按常见图表纵横比归一化（0.5 × 中位数 ATR/bar = 45°），要求 3° ≤ 角度 ≤ 45°：
+ *      排除近似水平（交给 EQH/EQL）与过陡的快速下探 / 拉升（没有形成流动性积累）；
+ *   4. 锚点之后若收盘价越过连线（超出容差）则视为破线，线段止于破线 K 线；
+ *   5. 按触碰次数、时间跨度、是否靠近当前行情、是否破线综合打分，支撑 / 阻力各取最优一条。
  *
  * 只使用已确认的摆动点（structure.pivots），不存在未来函数。
  */
@@ -47,7 +49,9 @@ export function analyzeTrendlines(
 
   const atrPeriod = SMC_CONFIG.atrPeriodPerTf[timeframe] ?? SMC_CONFIG.atrPeriod;
   const atr = calcATR(candles, atrPeriod);
-  const atrRef = atr[n - 1] || 1;
+  const sortedAtr = [...atr.slice(Math.min(20, Math.floor(n / 4)))].sort((a, b) => a - b);
+  // 中位数 ATR 比最后一根 ATR 稳定，不受末端缩量干扰
+  const atrRef = (sortedAtr[Math.floor(sortedAtr.length / 2)] || atr[n - 1] || 1) * 0.5;
 
   const sorted = [...pivots].sort((a, b) => a.index - b.index);
   const lows = sorted.filter((p) => p.type === "HL" || p.type === "LL" || p.price <= candles[p.index].low);
@@ -79,7 +83,9 @@ export function analyzeTrendlines(
         if (kind === "support" && slope <= 0) continue;
         if (kind === "resistance" && slope >= 0) continue;
         const absSlope = Math.abs(slope);
-        if (absSlope < atrRef * 0.02 || absSlope > atrRef * 1.2) continue;
+        // 以 1 ATR/bar = 45° 归一化角度：太陡（>45°）是快速下探，太平（<3°）交给 EQH/EQL
+        const angleDeg = (Math.atan(absSlope / atrRef) * 180) / Math.PI;
+        if (angleDeg < 3 || angleDeg > 45) continue;
 
         // 1) 两锚点之间影线不得有效穿越连线
         let valid = true;
@@ -121,6 +127,7 @@ export function analyzeTrendlines(
 
         const endIndex = brokenIndex ?? n - 1;
         if (endIndex - p0.index < 8) continue;
+        if (touches < 3) continue;
 
         const spanRatio = (endIndex - p0.index) / n;
         const broken = brokenIndex !== null;
@@ -143,6 +150,7 @@ export function analyzeTrendlines(
           endTime: candles[endIndex].time,
           endPrice: lineAt(p0.index, p0.price, slope, endIndex),
           slope,
+          angleDeg,
           touches,
           broken,
           brokenIndex,

@@ -2,9 +2,10 @@
 
 基于上游仓库 [wzy0x/SMC-Liquidity-Hunter](https://github.com/wzy0x/SMC-Liquidity-Hunter) 的分支 `feat/ict-visualizer`，只保留我们实际使用的部分：
 
-- **SMC/ICT 引擎**：BOS / CHoCH、订单块 OB、FVG、流动性池 BSL/SSL/EQH/EQL、斜向趋势线、PD Array、日线偏好、SMT
+- **SMC/ICT 引擎**：BOS / CHoCH、订单块 OB、FVG、流动性池 BSL/SSL/EQH/EQL、突然放量的高低点、多触点平缓趋势线、PD Array、日线偏好、SMT
 - **数据源**：币安 USDT-M 永续（BTCUSDT / ETHUSDT），优先 `fapi` 实时接口，不可达时回退 `data.binance.vision` 官方归档
-- **可视化**：KLineChart v10 页面（`ict-visualizer/`），显示引擎全部标注、成交量副图、斜向趋势线、多品种/多周期切换、AI 读图对照页 `/ai/`
+- **可视化**：KLineChart v10 页面（`ict-visualizer/`），默认只显示流动性位置（放量高低点 + EQH/EQL + 多触点平缓趋势线）、成交量柱副图（无 MA），其余图层可勾选；多品种/多周期切换、AI 读图对照页 `/ai/`
+- **社区参考目录**：`docs/annotation-research/README.md`（缠论笔/分型替代 ZigZag、流动性/量能标注、自动趋势线思路）
 - **审计**：SMC 识别准确性核对脚本与报告（`docs/smc-audit/`）
 
 原项目的 React 前端、Express/MCP 服务、数据库、交易账本、部署脚本、`claude-code-proxy`、设计稿等均已在本分支移除（需要时可在 `main` 或上游仓库查看）。
@@ -24,6 +25,7 @@ ict-visualizer/
   data/                       已导出的永续 K 线（BTCUSDT / ETHUSDT，1m–1d）
   README.md                   页面说明与精简规则
 docs/smc-audit/               审计摘要 SUMMARY.md 与 audit-latest.json
+docs/annotation-research/     社区标注思路参考目录（缠论笔、流动性、趋势线）
 ```
 
 ## 快速开始
@@ -44,7 +46,7 @@ cd ict-visualizer && python -m http.server 8088 --bind 127.0.0.1
 | 命令 | 说明 |
 |---|---|
 | `pnpm run build` | 打包主页面与 `/ai/` 页面到 `ict-visualizer/` |
-| `pnpm run test:smc` | 运行 SMC 引擎 7 组单元测试 |
+| `pnpm run test:smc` | 运行 SMC 引擎 9 组单元测试 |
 | `pnpm run typecheck` | TypeScript 类型检查 |
 | `pnpm run export:data` | 重新导出币安永续多周期 K 线（可加 `BTCUSDT --tf 5m,4h`） |
 | `pnpm run audit:smc` | 运行识别准确性审计（默认 BTCUSDT/ETHUSDT × 4h,1h,15m） |

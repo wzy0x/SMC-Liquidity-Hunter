@@ -325,13 +325,19 @@ interface DataSet {
 }
 
 interface LayerState {
+  /** 突然放量的高低点（默认） */
+  volumeLiquidity: boolean;
+  /** EQH / EQL 等高/等低流动性（默认） */
+  eq: boolean;
+  /** 多触点平缓趋势线（默认） */
+  trendlines: boolean;
+  /** 其余 BSL / SSL 流动性水平线 */
+  liquidity: boolean;
   swings: boolean;
   breaks: boolean;
   ob: boolean;
   fvg: boolean;
-  liquidity: boolean;
   smt: boolean;
-  trendlines: boolean;
 }
 
 const state: {
@@ -343,7 +349,17 @@ const state: {
 } = {
   symbol: "BTCUSDT",
   timeframe: "4h",
-  layers: { swings: true, breaks: true, ob: true, fvg: true, liquidity: true, smt: true, trendlines: true },
+  layers: {
+    volumeLiquidity: true,
+    eq: true,
+    trendlines: true,
+    liquidity: false,
+    swings: false,
+    breaks: false,
+    ob: false,
+    fvg: false,
+    smt: false,
+  },
   report: null,
   dataset: null,
 };
@@ -415,17 +431,17 @@ function createChart(): void {
   });
 }
 
-// ── 成交量副图（KLineChart 内置 VOL：成交量柱 + MA5/10/20） ────────────────────
+// ── 成交量副图（KLineChart 内置 VOL，仅柱，不画 MA） ────────────────────────────
 
 function addVolumePane(): void {
   if (!chart) return;
   try {
     chart.createIndicator({
       name: "VOL",
+      calcParams: [], // 清空 MA5/10/20，regenerateFigures 只保留成交量柱
       paneId: "volume",
       styles: {
         bars: [{ upColor: C.up, downColor: C.down, noChangeColor: "#8b98a9" }],
-        lines: [{ color: "#f0b90b" }, { color: "#60a5fa" }, { color: "#c084fc" }],
         tooltip: {
           title: { color: C.muted, size: 11, family: FONT },
           legend: { color: C.muted, size: 11, family: FONT },
@@ -450,12 +466,62 @@ function applyOverlays(): void {
   const last = candles[candles.length - 1];
   const layers = state.layers;
   const overlays: any[] = [];
-  // 显示引擎原始全部标注（不做量能 / 波动筛选，避免机械过滤漏掉小级别流动性）
   const pivots = report.structure.pivots;
   const breaks = report.structure.breaks;
   const activeObs = report.orderBlocks.filter((o) => o.valid && !o.isMitigated);
   const activeFvgs = report.fvg.filter((g) => g.fillFraction < 0.5);
   const activePools = report.liquidity.pools.filter((p) => !p.wasSwept);
+  const eqPools = activePools.filter((p) => p.type === "EQH" || p.type === "EQL");
+  const otherPools = activePools.filter((p) => p.type !== "EQH" && p.type !== "EQL");
+
+  // 0) 突然放量的高 / 低点（默认核心流动性位置）
+  if (layers.volumeLiquidity) {
+    for (const lv of report.volumeLiquidity ?? []) {
+      const isHigh = lv.kind === "high";
+      const color = isHigh ? C.liquidityBsl : C.liquiditySsl;
+      overlays.push({
+        name: "smcLevel",
+        points: [
+          { timestamp: lv.time * 1000, value: lv.price },
+          { timestamp: last.time * 1000, value: lv.price },
+        ],
+        extendData: {
+          label: `放量${isHigh ? "高" : "低"} ${lv.volRatio.toFixed(1)}×${lv.swept ? " · 已扫" : ""}`,
+          color,
+          dashed: true,
+          extendRight: true,
+          labelAt: "end",
+          above: isHigh,
+        },
+        lock: true,
+        zLevel: 2,
+      });
+    }
+  }
+
+  // 0.5) EQH / EQL 等高 / 等低流动性（默认）
+  if (layers.eq) {
+    for (const p of eqPools) {
+      const isHigh = p.type === "EQH";
+      overlays.push({
+        name: "smcLevel",
+        points: [
+          { timestamp: p.time * 1000, value: p.price },
+          { timestamp: last.time * 1000, value: p.price },
+        ],
+        extendData: {
+          label: `${p.type} ${fmtPrice(p.price)} · ${p.touches}触`,
+          color: C.eq,
+          dashed: false,
+          extendRight: true,
+          labelAt: "end",
+          above: isHigh,
+        },
+        lock: true,
+        zLevel: 2,
+      });
+    }
+  }
 
   // 1) 摆动点 HH / HL / LH / LL
   if (layers.swings) {
@@ -562,12 +628,11 @@ function applyOverlays(): void {
     }
   }
 
-  // 5) 流动性池（未取走的活跃池）
+  // 5) 其余 BSL / SSL 流动性池（默认关闭，可在图例栏手动开启）
   if (layers.liquidity) {
-    for (const p of activePools) {
-      const isBsl = p.type === "BSL" || p.type === "EQH";
-      const isEq = p.type === "EQH" || p.type === "EQL";
-      const color = isEq ? C.eq : isBsl ? C.liquidityBsl : C.liquiditySsl;
+    for (const p of otherPools) {
+      const isBsl = p.type === "BSL";
+      const color = isBsl ? C.liquidityBsl : C.liquiditySsl;
       overlays.push({
         name: "smcLevel",
         points: [
@@ -600,7 +665,7 @@ function applyOverlays(): void {
           { timestamp: tl.endTime * 1000, value: tl.endPrice },
         ],
         extendData: {
-          label: `${isSupport ? "上升趋势线" : "下降趋势线"} ${tl.touches}触${tl.broken ? " · 已破" : ""}`,
+          label: `${isSupport ? "上升支撑" : "下降阻力"} ${tl.touches}触 ${tl.angleDeg.toFixed(0)}°${tl.broken ? " · 已破" : ""}`,
           color,
           dashed: tl.broken,
           above: !isSupport,
@@ -671,6 +736,8 @@ function renderSidebar(): void {
   const activeObs = r.orderBlocks.filter((o) => o.valid && !o.isMitigated);
   const activeFvgs = r.fvg.filter((g) => g.fillFraction < 0.5);
   const activePools = r.liquidity.pools.filter((p) => !p.wasSwept);
+  const eqPools = activePools.filter((p) => p.type === "EQH" || p.type === "EQL");
+  const volLevels = r.volumeLiquidity ?? [];
   const pn = r.structure.pivots;
   const trendlines = r.trendlines ?? [];
   const counts = (t: string) => pn.filter((p) => p.type === t).length;
@@ -691,12 +758,27 @@ function renderSidebar(): void {
       <span>数据：币安 USDT-M 永续 · ${ds.source === "fapi" ? "fapi 实时" : "官方归档"}</span>
     </div>
     <div class="grid4">
-      <div class="stat"><b>${r.structure.breaks.length}</b><span>结构突破</span></div>
-      <div class="stat"><b>${activeObs.length}</b><span>活跃 OB</span></div>
-      <div class="stat"><b>${activeFvgs.length}</b><span>未回补 FVG</span></div>
-      <div class="stat"><b>${activePools.length}</b><span>活跃流动性</span></div>
+      <div class="stat"><b>${volLevels.length}</b><span>放量高低点</span></div>
+      <div class="stat"><b>${eqPools.length}</b><span>EQH / EQL</span></div>
+      <div class="stat"><b>${trendlines.length}</b><span>平缓趋势线</span></div>
+      <div class="stat"><b>${activePools.length}</b><span>全部流动性</span></div>
     </div>
   `;
+
+  const volRows = volLevels.slice().reverse().map((lv) => `
+    <div class="row" data-jump="${lv.time}" title="成交量 ${lv.volRatio.toFixed(2)}× 前20根均量 · 振幅 ${lv.rangeAtr.toFixed(2)} ATR · 影线 ${lv.wickAtr.toFixed(2)} ATR${lv.swept ? " · 后续已被影线扫过" : ""}">
+      <span class="t">${fmtTime(lv.time)}</span>
+      <span class="tag ${lv.kind === "high" ? "liq-bsl" : "liq-ssl"}">放量${lv.kind === "high" ? "高" : "低"}</span>
+      <span class="p">${fmtPrice(lv.price)}</span>
+      <span class="dim">${lv.volRatio.toFixed(1)}×${lv.swept ? " · 已扫" : ""}</span>
+    </div>`).join("") || `<div class="empty">暂无突然放量的高低点</div>`;
+
+  const eqRows = eqPools.map((p) => `
+    <div class="row" data-jump="${p.time}">
+      <span class="tag liq-eq">${p.type}</span>
+      <span class="p">${fmtPrice(p.price)}</span>
+      <span class="dim">${p.touches} 触 · 扫荡概率 ${(p.probabilityOfSweep * 100).toFixed(0)}%</span>
+    </div>`).join("") || `<div class="empty">暂无 EQH / EQL</div>`;
 
   const breaksRows = r.structure.breaks.slice().reverse().map((b) => `
     <div class="row" data-jump="${b.time}">
@@ -730,10 +812,10 @@ function renderSidebar(): void {
 
   const trendRows = trendlines.map((tl) => `
     <div class="row" data-jump="${tl.endTime}">
-      <span class="tag ${tl.kind === "support" ? "liq-ssl" : "liq-bsl"}">${tl.kind === "support" ? "上升趋势线" : "下降趋势线"}</span>
+      <span class="tag ${tl.kind === "support" ? "liq-ssl" : "liq-bsl"}">${tl.kind === "support" ? "上升支撑" : "下降阻力"}</span>
       <span class="p">${fmtPrice(tl.startPrice)} → ${fmtPrice(tl.endPrice)}</span>
-      <span class="dim">${tl.touches} 触 · 置信 ${(tl.confidence * 100).toFixed(0)}%${tl.broken ? " · 已破" : ""}</span>
-    </div>`).join("") || `<div class="empty">暂无斜向趋势线</div>`;
+      <span class="dim">${tl.touches} 触 · ${tl.angleDeg.toFixed(0)}° · 置信 ${(tl.confidence * 100).toFixed(0)}%${tl.broken ? " · 已破" : ""}</span>
+    </div>`).join("") || `<div class="empty">暂无多触点平缓趋势线（≥3 触、3°–45°）</div>`;
 
   const smtText = r.smt.detected
     ? `<span class="tag smt">${r.smt.type === "bullish_smt" ? "看涨 SMT" : "看跌 SMT"}</span> 置信度 ${(r.smt.confidence * 100).toFixed(0)}% · ${r.smt.time ? fmtTime(r.smt.time) : ""}`
@@ -741,24 +823,32 @@ function renderSidebar(): void {
 
   el.innerHTML = `
     <details open>
+      <summary>放量高低点（流动性位置） <em>${volLevels.length}</em></summary>
+      <div class="rows">${volRows}</div>
+    </details>
+    <details open>
+      <summary>EQH / EQL 等高 / 等低 <em>${eqPools.length}</em></summary>
+      <div class="rows">${eqRows}</div>
+    </details>
+    <details open>
+      <summary>多触点平缓趋势线 <em>${trendlines.length}</em></summary>
+      <div class="rows">${trendRows}</div>
+    </details>
+    <details>
+      <summary>其余流动性池 BSL / SSL <em>${activePools.length - eqPools.length}</em></summary>
+      <div class="rows">${poolRows}</div>
+    </details>
+    <details>
       <summary>结构突破 BOS / CHoCH <em>${r.structure.breaks.length}</em></summary>
       <div class="rows">${breaksRows}</div>
     </details>
-    <details open>
+    <details>
       <summary>活跃订单块 OB <em>${activeObs.length}</em></summary>
       <div class="rows">${obRows}</div>
     </details>
-    <details open>
+    <details>
       <summary>未回补 FVG <em>${activeFvgs.length}</em></summary>
       <div class="rows">${fvgRows}</div>
-    </details>
-    <details open>
-      <summary>活跃流动性池 BSL/SSL/EQH/EQL <em>${activePools.length}</em></summary>
-      <div class="rows">${poolRows}</div>
-    </details>
-    <details open>
-      <summary>趋势线（斜） <em>${trendlines.length}</em></summary>
-      <div class="rows">${trendRows}</div>
     </details>
     <details>
       <summary>摆动点统计 <em>${pn.length}</em></summary>
@@ -795,10 +885,8 @@ function updateStatus(): void {
   const statusEl = document.getElementById("status");
   if (!statusEl || !state.report || !state.dataset) return;
   const r = state.report;
-  const activeObs = r.orderBlocks.filter((o) => o.valid && !o.isMitigated).length;
-  const activeFvgs = r.fvg.filter((g) => g.fillFraction < 0.5).length;
-  const activePools = r.liquidity.pools.filter((p) => !p.wasSwept).length;
-  statusEl.textContent = `已识别：${r.structure.breaks.length} 突破 · ${r.structure.pivots.length} 摆动点 · ${activeObs} 活跃 OB · ${activeFvgs} 未回补 FVG · ${activePools} 活跃流动性池 · ${(r.trendlines ?? []).length} 趋势线（显示引擎全部标注）`;
+  const activePools = r.liquidity.pools.filter((p) => !p.wasSwept);
+  statusEl.textContent = `显示：${(r.volumeLiquidity ?? []).length} 放量高低点 · ${activePools.filter((p) => p.type === "EQH" || p.type === "EQL").length} EQH/EQL · ${(r.trendlines ?? []).length} 多触点平缓趋势线（其余图层默认关闭，可勾选开启）`;
 }
 
 // ── 主加载流程 ────────────────────────────────────────────────────────────────

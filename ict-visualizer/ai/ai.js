@@ -14829,7 +14829,8 @@
     if (n < 12 || pivots.length < 4) return [];
     const atrPeriod = SMC_CONFIG.atrPeriodPerTf[timeframe] ?? SMC_CONFIG.atrPeriod;
     const atr = calcATR3(candles, atrPeriod);
-    const atrRef = atr[n - 1] || 1;
+    const sortedAtr = [...atr.slice(Math.min(20, Math.floor(n / 4)))].sort((a, b) => a - b);
+    const atrRef = (sortedAtr[Math.floor(sortedAtr.length / 2)] || atr[n - 1] || 1) * 0.5;
     const sorted = [...pivots].sort((a, b) => a.index - b.index);
     const lows = sorted.filter((p) => p.type === "HL" || p.type === "LL" || p.price <= candles[p.index].low);
     const highs = sorted.filter((p) => p.type === "HH" || p.type === "LH" || p.price >= candles[p.index].high);
@@ -14850,7 +14851,8 @@
           if (kind === "support" && slope <= 0) continue;
           if (kind === "resistance" && slope >= 0) continue;
           const absSlope = Math.abs(slope);
-          if (absSlope < atrRef * 0.02 || absSlope > atrRef * 1.2) continue;
+          const angleDeg = Math.atan(absSlope / atrRef) * 180 / Math.PI;
+          if (angleDeg < 3 || angleDeg > 45) continue;
           let valid = true;
           for (let k = p0.index + 1; k < p1.index; k++) {
             const lp = lineAt(p0.index, p0.price, slope, k);
@@ -14896,6 +14898,7 @@
           }
           const endIndex = brokenIndex ?? n - 1;
           if (endIndex - p0.index < 8) continue;
+          if (touches < 3) continue;
           const spanRatio = (endIndex - p0.index) / n;
           const broken = brokenIndex !== null;
           const recentBonus = endIndex >= n - 30 ? 1 : 0;
@@ -14915,6 +14918,7 @@
             endTime: candles[endIndex].time,
             endPrice: lineAt(p0.index, p0.price, slope, endIndex),
             slope,
+            angleDeg,
             touches,
             broken,
             brokenIndex,
@@ -14931,6 +14935,82 @@
     const resistance = bestLine(highs, "resistance");
     if (resistance) out.push(resistance);
     return out.sort((a, b) => b.confidence - a.confidence);
+  }
+
+  // artifacts/api-server/src/lib/smc/volume-liquidity.ts
+  function calcATR4(candles, period) {
+    const atr = new Array(candles.length).fill(0);
+    for (let i = 1; i < candles.length; i++) {
+      const c = candles[i];
+      const pc = candles[i - 1].close;
+      const tr = Math.max(c.high - c.low, Math.abs(c.high - pc), Math.abs(c.low - pc));
+      atr[i] = i < period ? tr : (atr[i - 1] * (period - 1) + tr) / period;
+    }
+    if (candles.length > 1 && atr[0] === 0) atr[0] = atr[1];
+    return atr;
+  }
+  function analyzeVolumeLiquidity(candles, timeframe = "4h", options = {}) {
+    const n = candles.length;
+    const lookback = SMC_CONFIG.pivotLookbackPerTf[timeframe] ?? 3;
+    const minVolRatio = options.minVolRatio ?? 1.8;
+    const maxLevels = options.maxLevels ?? 8;
+    if (n < 25) return [];
+    const atrPeriod = SMC_CONFIG.atrPeriodPerTf[timeframe] ?? SMC_CONFIG.atrPeriod;
+    const atr = calcATR4(candles, atrPeriod);
+    const candidates = [];
+    let volSum = 0;
+    for (let i = 20; i < n; i++) {
+      if (i === 20) {
+        for (let k = 0; k < 20; k++) volSum += candles[k].volume;
+      } else {
+        volSum += candles[i - 1].volume - candles[i - 21].volume;
+      }
+      const avgVol = volSum / 20;
+      if (avgVol <= 0) continue;
+      const c = candles[i];
+      const volRatio = c.volume / avgVol;
+      if (volRatio < minVolRatio) continue;
+      const a = atr[i] || 1;
+      const rangeAtr = (c.high - c.low) / a;
+      const wickAtr = Math.max(c.high - Math.max(c.open, c.close), Math.min(c.open, c.close) - c.low) / a;
+      if (rangeAtr < 0.8 && wickAtr < 0.4) continue;
+      const from = Math.max(0, i - lookback);
+      const to = Math.min(n, i + lookback + 1);
+      let isHigh = true;
+      let isLow = true;
+      for (let j = from; j < to; j++) {
+        if (j === i) continue;
+        if (candles[j].high >= c.high) isHigh = false;
+        if (candles[j].low <= c.low) isLow = false;
+      }
+      if (!isHigh && !isLow) continue;
+      const kinds = [];
+      if (isHigh) kinds.push("high");
+      if (isLow) kinds.push("low");
+      for (const kind of kinds) {
+        const price = kind === "high" ? c.high : c.low;
+        let swept = false;
+        for (let k = i + 1; k < n; k++) {
+          if (kind === "high" ? candles[k].high > price : candles[k].low < price) {
+            swept = true;
+            break;
+          }
+        }
+        const reaction = Math.max(rangeAtr, wickAtr * 1.4);
+        const score = volRatio * (0.6 + 0.4 * Math.min(3, reaction)) * (swept ? 0.6 : 1);
+        candidates.push({ index: i, time: c.time, price, kind, volRatio, rangeAtr, wickAtr, swept, score });
+      }
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    const picked = [];
+    for (const lv of candidates) {
+      const dup = picked.some(
+        (p) => p.kind === lv.kind && (Math.abs(p.index - lv.index) <= 3 || Math.abs(p.price - lv.price) / lv.price <= 3e-3)
+      );
+      if (!dup) picked.push(lv);
+      if (picked.length >= maxLevels) break;
+    }
+    return picked.sort((a, b) => a.index - b.index);
   }
 
   // artifacts/api-server/src/lib/smc/report.ts
@@ -15097,6 +15177,7 @@
         },
         draw: [],
         trendlines: [],
+        volumeLiquidity: [],
         narrative: "No candle data available for analysis.",
         sessionState: "No data"
       };
@@ -15108,6 +15189,7 @@
     const pdArray = analyzePdArray(candles, timeframe);
     const dailyBias = analyzeDailyBias(options.dailyCandles ?? []);
     const trendlines = analyzeTrendlines(candles, structure.pivots, timeframe);
+    const volumeLiquidity = analyzeVolumeLiquidity(candles, timeframe);
     const bias2 = structure.bias !== "neutral" ? structure.bias : dailyBias.bias;
     for (const ob of orderBlocks) {
       if (ob.type === (bias2 === "bullish" ? "bullish" : "bearish")) {
@@ -15226,7 +15308,8 @@
       dailyBias,
       smt,
       draw: draw.slice(0, 5),
-      trendlines
+      trendlines,
+      volumeLiquidity
     };
     const narrative = buildMarketNarrative(partial);
     return { ...partial, narrative, sessionState };
@@ -15519,10 +15602,10 @@
     try {
       chart.createIndicator({
         name: "VOL",
+        calcParams: [],
         paneId: "volume",
         styles: {
           bars: [{ upColor: C.up, downColor: C.down, noChangeColor: "#8b98a9" }],
-          lines: [{ color: "#f0b90b" }, { color: "#60a5fa" }, { color: "#c084fc" }],
           tooltip: {
             title: { color: C.muted, size: 11, family: FONT },
             legend: { color: C.muted, size: 11, family: FONT }
@@ -15825,7 +15908,7 @@
             { timestamp: tl.endTime * 1e3, value: tl.endPrice }
           ],
           extendData: {
-            label: `\u5F15\u64CE ${isSupport ? "\u4E0A\u5347\u8D8B\u52BF\u7EBF" : "\u4E0B\u964D\u8D8B\u52BF\u7EBF"} ${tl.touches}\u89E6${tl.broken ? " \xB7 \u5DF2\u7834" : ""}`,
+            label: `\u5F15\u64CE ${isSupport ? "\u4E0A\u5347\u652F\u6491" : "\u4E0B\u964D\u963B\u529B"} ${tl.touches}\u89E6 ${tl.angleDeg.toFixed(0)}\xB0${tl.broken ? " \xB7 \u5DF2\u7834" : ""}`,
             color: isSupport ? C.trendSupport : C.trendResist,
             dashed: tl.broken,
             above: !isSupport

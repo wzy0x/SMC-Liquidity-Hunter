@@ -210,19 +210,21 @@
   <main>
     <section class="chart-area">
       <div class="layerbar">
-        <label class="chip"><input type="checkbox" data-layer="swings" checked /><span class="dot" style="background:#fb923c"></span>摆动点 HH/HL/LH/LL</label>
-        <label class="chip"><input type="checkbox" data-layer="breaks" checked /><span class="dot" style="background:#f0b90b"></span>BOS / CHoCH</label>
-        <label class="chip"><input type="checkbox" data-layer="ob" checked /><span class="dot" style="background:#f6465d"></span>订单块 OB</label>
-        <label class="chip"><input type="checkbox" data-layer="fvg" checked /><span class="dot" style="background:#60a5fa"></span>FVG</label>
-        <label class="chip"><input type="checkbox" data-layer="liquidity" checked /><span class="dot" style="background:#facc15"></span>流动性池 BSL/SSL/EQH/EQL</label>
-        <label class="chip"><input type="checkbox" data-layer="smt" checked /><span class="dot" style="background:#22d3ee"></span>SMT</label>
-        <label class="chip" title="斜向趋势线：连接依次抬高的摆动低点（上升支撑）或依次降低的摆动高点（下降阻力）"><input type="checkbox" data-layer="trendlines" checked /><span class="dot" style="background:#2dd4bf"></span>趋势线（斜）</label>
+        <label class="chip" title="局部高/低点且成交量 ≥ 1.8× 前 20 根均量，振幅 ≥ 0.8 ATR 或影线 ≥ 0.4 ATR；按显著度取前 8，不按时间远近"><input type="checkbox" data-layer="volumeLiquidity" checked /><span class="dot" style="background:#f6465d"></span>放量高低点</label>
+        <label class="chip" title="等高 / 等低点形成的买卖侧流动性池"><input type="checkbox" data-layer="eq" checked /><span class="dot" style="background:#facc15"></span>EQH / EQL</label>
+        <label class="chip" title="多触点（≥3 触）且平缓（3°–45°，按 0.5×中位数 ATR/bar = 45° 归一化）的斜向趋势线；排除太陡的快速下探"><input type="checkbox" data-layer="trendlines" checked /><span class="dot" style="background:#2dd4bf"></span>多触点平缓趋势线</label>
         <span class="spacer"></span>
-        <span class="legend-note">红涨 · 绿跌 · UTC 时间 · 下方为成交量 VOL(MA5/10/20)</span>
+        <label class="chip"><input type="checkbox" data-layer="liquidity" /><span class="dot" style="background:#94a3b8"></span>其余 BSL/SSL</label>
+        <label class="chip"><input type="checkbox" data-layer="swings" /><span class="dot" style="background:#fb923c"></span>摆动点 HH/HL/LH/LL</label>
+        <label class="chip"><input type="checkbox" data-layer="breaks" /><span class="dot" style="background:#f0b90b"></span>BOS / CHoCH</label>
+        <label class="chip"><input type="checkbox" data-layer="ob" /><span class="dot" style="background:#f6465d"></span>OB</label>
+        <label class="chip"><input type="checkbox" data-layer="fvg" /><span class="dot" style="background:#60a5fa"></span>FVG</label>
+        <label class="chip"><input type="checkbox" data-layer="smt" /><span class="dot" style="background:#22d3ee"></span>SMT</label>
+        <span class="legend-note">红涨 · 绿跌 · UTC · 成交量柱（无 MA）</span>
       </div>
       <div id="chart"></div>
       <div class="footnote">
-        识别规则：摆动点 = ±lookback 窗口极值（0.5 ATR 噪声带）；BOS/CHoCH = 收盘价穿越最近未被破坏的摆动高/低点（顺势 BOS / 逆势 CHoCH，突破时间戳落在确认收盘 K 线上）；OB = 脉冲前最后一根反向 K 线且伴随 FVG；FVG = 三 K 线不重叠 + 实体/量能过滤；流动性池 = 局部极值，BSL/EQH 在上方、SSL/EQL 在下方（触碰 ≥2 次且高/低点差 &lt; 0.1% 标为 EQH/EQL）。趋势线（斜）= 连接两个依次抬高的摆动低点（上升支撑线，实线）或依次降低的摆动高点（下降阻力线），两锚点之间影线不得有效穿越连线，锚点之后影线进入容差带（max(0.12% 价格, 0.2 ATR)）计触碰，收盘跌破 / 突破连线记为已破线（虚线）。副图成交量 = VOL 柱 + MA5/10/20。图上显示引擎原始全部标注，不做成交量 / 波动筛选。
+        默认只显示流动性位置：① 放量高低点 = ±lookback 局部极值且成交量 ≥1.8× 前 20 根均量、振幅 ≥0.8 ATR 或影线 ≥0.4 ATR，按显著度取前 8（已扫过者降权）；② EQH / EQL = 等高 / 等低流动性池；③ 多触点平缓趋势线 = ≥3 触、倾斜角 3°–45°（按 0.5×中位数 ATR/bar = 45° 归一化，排除快速下探的陡线），两锚点间影线不穿越、收盘破线记虚线。其余 BSL/SSL、摆动点、BOS/CHoCH、OB、FVG、SMT 默认关闭，可在上方图例栏勾选。下方副图仅有成交量柱（无 MA）。参考思路目录见 docs/annotation-research/README.md。
       </div>
     </section>
     <aside>

@@ -133,6 +133,8 @@ export interface DrawTarget {
   evidence: string[];
 }
 
+import type { VolumeSpikeLevel } from "./volume-liquidity.js";
+
 export interface Trendline {
   /** 斜向趋势线类型：support = 摆动低点连成的支撑线（上升），resistance = 摆动高点连成的阻力线（下降） */
   kind: "support" | "resistance";
@@ -148,6 +150,8 @@ export interface Trendline {
   endPrice: number;
   /** 每根 K 线的价格斜率（价格单位 / bar），线上任意 index 的价格 = startPrice + slope × (index - startIndex) */
   slope: number;
+  /** 按常见图表纵横比（0.5 × 中位数 ATR/bar = 45°）归一化的倾斜角（度），用于排除过陡的快速下探连线 */
+  angleDeg: number;
   /** 沿线触及次数（含两个锚点；影线进入容差带即算一次触碰） */
   touches: number;
   /** 是否已被收盘价有效跌破 / 突破 */
@@ -174,6 +178,8 @@ export interface SmcReport {
   draw: DrawTarget[];
   /** 斜向趋势线：上升趋势线（摆动低点连线）与下降趋势线（摆动高点连线），最多各一条 */
   trendlines: Trendline[];
+  /** 突然放量的高 / 低点（潜在流动性聚集位置） */
+  volumeLiquidity: VolumeSpikeLevel[];
   /** 面向 AI 智能体与界面展示的完整市场叙事 */
   narrative: string;
   /** 当前时段状态，如 London Expansion Bullish */
