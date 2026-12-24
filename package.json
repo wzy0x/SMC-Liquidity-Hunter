@@ -8,7 +8,7 @@
     "build:ict-visualizer": "esbuild ict-visualizer/src/main.ts --bundle --format=iife --target=es2020 --outfile=ict-visualizer/dist/app.js && esbuild ict-visualizer/src/ai.ts --bundle --format=iife --target=es2020 --outfile=ict-visualizer/ai/ai.js",
     "export:data": "tsx ict-visualizer/scripts/export-data.ts",
     "audit:smc": "tsx artifacts/api-server/src/scripts/verify-smc.ts",
-    "test:smc": "tsx artifacts/api-server/src/lib/smc/structure.test.ts && tsx artifacts/api-server/src/lib/smc/fvg.test.ts && tsx artifacts/api-server/src/lib/smc/order-blocks.test.ts && tsx artifacts/api-server/src/lib/smc/liquidity.test.ts && tsx artifacts/api-server/src/lib/smc/pd-array.test.ts && tsx artifacts/api-server/src/lib/smc/daily-bias.test.ts && tsx artifacts/api-server/src/lib/smc/smt.test.ts && tsx artifacts/api-server/src/lib/smc/trendlines.test.ts && tsx artifacts/api-server/src/lib/smc/volume-liquidity.test.ts",
+    "test:smc": "tsx artifacts/api-server/src/lib/smc/structure.test.ts && tsx artifacts/api-server/src/lib/smc/fvg.test.ts && tsx artifacts/api-server/src/lib/smc/order-blocks.test.ts && tsx artifacts/api-server/src/lib/smc/liquidity.test.ts && tsx artifacts/api-server/src/lib/smc/pd-array.test.ts && tsx artifacts/api-server/src/lib/smc/daily-bias.test.ts && tsx artifacts/api-server/src/lib/smc/smt.test.ts && tsx artifacts/api-server/src/lib/smc/trendlines.test.ts && tsx artifacts/api-server/src/lib/smc/volume-liquidity.test.ts && tsx artifacts/api-server/src/lib/smc/chanlun.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

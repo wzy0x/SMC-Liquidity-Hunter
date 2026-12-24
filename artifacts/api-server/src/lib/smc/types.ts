@@ -133,7 +133,7 @@ export interface DrawTarget {
   evidence: string[];
 }
 
-import type { VolumeSpikeLevel } from "./volume-liquidity.js";
+import type { ChanStroke, ChanSwingLevel } from "./chanlun.js";
 
 export interface Trendline {
   /** 斜向趋势线类型：support = 摆动低点连成的支撑线（上升），resistance = 摆动高点连成的阻力线（下降） */
@@ -178,8 +178,10 @@ export interface SmcReport {
   draw: DrawTarget[];
   /** 斜向趋势线：上升趋势线（摆动低点连线）与下降趋势线（摆动高点连线），最多各一条 */
   trendlines: Trendline[];
-  /** 突然放量的高 / 低点（潜在流动性聚集位置） */
-  volumeLiquidity: VolumeSpikeLevel[];
+  /** 突然放量的高 / 低点：基于缠论笔端点的整小波极值（潜在流动性聚集位置） */
+  volumeLiquidity: ChanSwingLevel[];
+  /** 缠论笔（包含处理 → 分型 → 笔），供可视化对照 */
+  chanStrokes: ChanStroke[];
   /** 面向 AI 智能体与界面展示的完整市场叙事 */
   narrative: string;
   /** 当前时段状态，如 London Expansion Bullish */

@@ -8,6 +8,7 @@ import { analyzeDailyBias } from "./daily-bias.js";
 import { analyzeSMT } from "./smt.js";
 import { analyzeTrendlines } from "./trendlines.js";
 import { analyzeVolumeLiquidity } from "./volume-liquidity.js";
+import { analyzeChanLiquidity } from "./chanlun.js";
 
 export interface BuildReportOptions {
   dailyCandles?: Candle[];
@@ -258,6 +259,7 @@ export function buildReport(
       draw: [],
       trendlines: [],
       volumeLiquidity: [],
+      chanStrokes: [],
       narrative: "No candle data available for analysis.",
       sessionState: "No data",
     };
@@ -270,7 +272,9 @@ export function buildReport(
   const pdArray    = analyzePdArray(candles, timeframe);
   const dailyBias  = analyzeDailyBias(options.dailyCandles ?? []);
   const trendlines = analyzeTrendlines(candles, structure.pivots, timeframe);
-  const volumeLiquidity = analyzeVolumeLiquidity(candles, timeframe);
+  // 放量高低点改用缠论笔端点：标的是「一小波」的高/低点，而非单根放量 K 线的影线
+  const chan = analyzeChanLiquidity(candles, timeframe);
+  const volumeLiquidity = chan.levels;
 
   // 将高周期偏好一致性应用到 OB 置信度（此处偏好已知）
   const bias = structure.bias !== "neutral" ? structure.bias : dailyBias.bias;
@@ -389,6 +393,7 @@ export function buildReport(
     draw: draw.slice(0, 5),
     trendlines,
     volumeLiquidity,
+    chanStrokes: chan.strokes,
   };
 
   const narrative = buildMarketNarrative(partial as SmcReport);
