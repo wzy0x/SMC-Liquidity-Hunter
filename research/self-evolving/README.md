@@ -3,10 +3,12 @@
 分支 `research/self-evolving-trader`：把 [wtiaw/self-evolving-trader](https://github.com/wtiaw/self-evolving-trader) 的闭环思路接入本仓库的 SMC/ICT 引擎。
 只借鉴架构思想，不拷贝其 Rust 代码。**AI 是分析决策主体，直接给出订单参数（action / side / entry / sl / tp1 / tp2），代码只提供结构证据、有界校验与执行。**
 
-- `ict.ts`：**用户自己的 ICT 规则扫描器**（默认启用），把扫荡池、OB 区间、规则 1/2 路径与回踩状态整理成证据喂给 AI
+- `skills/ict/SKILL.md`：**AI 的 ICT 规则与输出契约**（默认启用，改规则只改 Markdown，不内嵌代码）
+- `skills/pa/SKILL.md`：参考项目 PA 基线规则与输出契约（对照）
+- `ict.ts`：**用户自己的 ICT 结构扫描器**（默认启用），把扫荡池、OB 区间、规则 1/2 路径与回踩状态整理成证据喂给 AI
 - `pa.ts`：参考项目自带的 PA 风格上下文（EMA20 回踩 / 前高低突破），仅作对照基线
 
-## 你的 ICT 做单规则（`ict.ts`）
+## 你的 ICT 做单规则（`skills/ict/SKILL.md`）
 
 两条规则共用核心：**先获取流动性（sweep），再把「获取流动性的那一段」定义为 OB，等价格回踩进 OB 才入场**，不追扫荡 K 线。机构对 `report` 的 BOS/CHoCH、日线偏好、PD、SMT 只做共振加分；OB 区间由已收盘 K 线路径独立推导（引擎的 `analyzeOrderBlocks` 要求 FVG 共振，不等于「扫荡那一段」）。
 
@@ -52,11 +54,12 @@ AI 订单参数校验（AI 给价被拒则不下单，不回退脚本候选）+ 
 ## 快速开始
 
 ```bash
-pnpm run research:test                         # 11 项核心不变量自测（含 AI 订单校验与 ICT 两条规则）
+pnpm run research:test                         # 12 项核心不变量自测（含 AI 订单校验、ICT 规则与 Skill 加载）
 pnpm run research:analyze                      # 对最新 500 根 5m K 线跑一次分析（默认 ICT）
 pnpm run research:backtest -- --stride 10      # 顺序重放 499 根 K 线，跑 ICT 闭环
 pnpm run research:backtest -- --style pa       # 切到参考项目 PA 基线做对照
 pnpm run research:backtest -- --year 2026      # 拉取今年 5m 归档数据跑全年回测
+pnpm run research:backtest -- --skill my/SKILL.md  # 覆盖 AI 规则 Skill 文件
 pnpm run research:backtest -- --persist        # 持久化模拟账本与经验卡到本机
 pnpm run research:status                       # 查看本机账本与经验统计
 ```
@@ -64,6 +67,7 @@ pnpm run research:status                       # 查看本机账本与经验统�
 回测默认使用 `ict-visualizer/data/BTCUSDT-5m.json`（官方归档静态快照，非实时行情），可用 `--data <path>` 指定其他文件，默认不写本机账本。
 `--stride 10` 表示每 10 根 K 线做一次 SMC + AI 分析，每根 K 线都推进挂单与持仓。
 `--year 2026` 从币安官方归档拉取该年 5m 已收盘 K 线（fapi 优先、归档回退，缓存到 `.cache/binance-um/`），归档通常延迟至前天 UTC。
+AI 规则默认读取 `skills/<style>/SKILL.md`（可用 `--skill <path>` 或 `SELF_EVOLVING_SKILL` 覆盖，按文件 mtime 热更新）；代码不内嵌交易规则，改规则只需改 Markdown。本机知识库与账本已清空，`--persist` 才会重新写入。
 
 ### 接入真实 AI
 
@@ -88,6 +92,8 @@ export SELF_EVOLVING_LLM_KEY="your-key"
 
 ```
 research/self-evolving/
+  skills/ict/SKILL.md   AI 的 ICT 规则与输出契约
+  skills/pa/SKILL.md    AI 的 PA 基线规则与输出契约
   types.ts       数据契约
   strategy.ts    有界可版本化策略参数
   ict.ts         用户 ICT 结构扫描器（扫荡/OB/回踩证据，供 AI 分析）

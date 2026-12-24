@@ -110,6 +110,7 @@ export interface BacktestOptions {
   start?: number;
   equity?: number;
   style?: SignalStyle;
+  skillPath?: string;
   persist?: boolean;
   accountFile?: string;
   cardsDir?: string;
@@ -218,7 +219,7 @@ export async function runBacktest(options: BacktestOptions = {}): Promise<Backte
       const analysis = await analyzeWithAi({
         report, atr, style, structureEvidence,
         fallbackCandidate: ref, // 仅用于离线分析桩，不替 AI 下单
-        cards, cycle: lastCycle, params, cfg: llmCfg,
+        cards, cycle: lastCycle, params, cfg: llmCfg, skillPath: options.skillPath,
       });
       lastAnalysis = analysis;
       decisionReason = analysis.reason;
@@ -325,6 +326,8 @@ async function main(): Promise<void> {
   const yearArg = args.get("year");
   const year = typeof yearArg === "string" ? Number(yearArg) : undefined;
   const symbolArg = args.get("symbol");
+  const skillArg = args.get("skill");
+  const skillPath = typeof skillArg === "string" ? skillArg : undefined;
   const dataset = year
     ? await loadYearDataset(typeof symbolArg === "string" ? symbolArg : "BTCUSDT", year)
     : undefined;
@@ -342,6 +345,7 @@ async function main(): Promise<void> {
       start: typeof startArg === "string" ? Number(startArg) : 120,
       equity: typeof equityArg === "string" ? Number(equityArg) : 100_000,
       style,
+      skillPath,
       persist: args.get("persist") === true,
     });
     console.log(`=== 自进化研究回测（${res.symbol} ${res.timeframe}，风格: ${res.style}，AI 模式: ${res.llmMode}）===`);
@@ -413,7 +417,7 @@ async function main(): Promise<void> {
     const cycle = cycleFromReport(report);
     const analysis = await analyzeWithAi({
       report, atr, style, structureEvidence,
-      fallbackCandidate: ref, cards, cycle, params,
+      fallbackCandidate: ref, cards, cycle, params, skillPath,
     });
     const ctx = summarizeReport(report, atr);
     console.log(`=== ${data.symbol} ${data.timeframe} 分析（风格: ${style}，最后 K 线 ${bjTime(ctx.recentBars[ctx.recentBars.length - 1].time)} 北京时间）===`);

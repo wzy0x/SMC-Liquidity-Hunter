@@ -57,16 +57,29 @@ export function loadLlmConfig(): LlmConfig | null {
   return null;
 }
 
-const SYSTEM_PROMPT = `你是 ICT/SMC 交易分析主体。基于已收盘 K 线、结构证据与历史经验卡，自主判断市场并给出完整交易决策。
-必须只返回 JSON，不要 markdown 代码块。
-- 观望：{"cycle":"上涨通道|下跌通道|极速上涨|极速下跌|震荡区间","upper":阻力位,"lower":支撑位,"action":"hold","reason":"简明中文理由","strategy":{可选有界参数}}
-- 入场：{"cycle":"...","upper":..,"lower":..,"action":"place_market|place_stop|place_limit","setup_type":"...","side":"long|short","entry":入场价,"sl":止损价,"tp1":第一止盈,"tp2":第二止盈,"reason":"简明中文理由","strategy":{可选有界参数}}
-规则：
-1. 不设固定策略禁区，结合当下结构与历史实绩自主选择入场方式与价格。
-2. 用户风格为 ICT 时，遵循「获取流动性 → 扫荡段 OB → 回踩 OB 入场」：
-   ict_sweep_retrace（扫后快速反转回踩 OB）或 ict_sweep_consolidate_reverse（扫后回池震荡、二次突破反转后回踩 OB）；不要追扫荡 K 线。
-3. 手续费按币安 0.04% 单边、名义价值（本金×杠杆）计；止损 0.3–6 ATR；TP1/TP2 必须覆盖往返手续费。
-4. strategy 仅可包含 bias/riskMultiplier/entryBufferAtr/stopAtr/tp1R/tp2R/minRr/minConfidence/confidence/validSeconds，均由代码 clamp 后生效。`;
+const skillCache = new Map<string, { text: string; mtimeMs: number }>();
+
+export function defaultSkillPath(style: SignalStyle): string {
+  return path.resolve(process.cwd(), "research", "self-evolving", "skills", style, "SKILL.md");
+}
+
+/**
+ * 读取 AI 规则 Skill（不内嵌在代码中）。
+ * 支持 --skill / SELF_EVOLVING_SKILL 覆盖，按文件 mtime 热更新，改规则无需改代码。
+ */
+export function loadSkill(style: SignalStyle, overridePath?: string): string {
+  const file = overridePath ?? process.env["SELF_EVOLVING_SKILL"] ?? defaultSkillPath(style);
+  const resolved = path.resolve(file);
+  if (!fs.existsSync(resolved)) {
+    throw new Error(`AI 规则 Skill 文件不存在: ${resolved}`);
+  }
+  const stat = fs.statSync(resolved);
+  const cached = skillCache.get(resolved);
+  if (cached && cached.mtimeMs === stat.mtimeMs) return cached.text;
+  const text = fs.readFileSync(resolved, "utf8").trim();
+  skillCache.set(resolved, { text, mtimeMs: stat.mtimeMs });
+  return text;
+}
 
 export function buildAnalysisPrompt(
   report: SmcReport,
@@ -93,8 +106,7 @@ export function buildAnalysisPrompt(
     `历史经验统计：样本=${stat.total} 胜率=${(stat.winRate * 100).toFixed(0)}% 均净R=${stat.avgNetR.toFixed(2)} 均费耗R=${stat.avgCostR.toFixed(2)}`,
     `按形态：${stat.bySetup.slice(0, 4).map((s) => `${s.setup}(n=${s.n},均${s.avgNetR.toFixed(2)}R)`).join(" / ") || "暂无"}`,
     examples ? `【历史经验卡参考】\n${examples}` : "【历史经验卡参考】暂无",
-    `手续费与风控约束：单边 0.04% × 名义价值（本金×杠杆），止损 0.3–6.0 ATR，最低净盈亏比 1.0。`,
-    `请仅基于已收盘 K 线返回结构化 JSON（action=hold 或 place_market|place_stop|place_limit，入场时给出 side/entry/sl/tp1/tp2/setup_type/reason）。`,
+    `请严格按 Skill 规则，仅基于已收盘 K 线返回结构化 JSON。`,
   ].join("\n");
 }
 
@@ -217,11 +229,14 @@ export interface AnalyzeInput {
   cycle: Cycle;
   params: StrategyParams;
   cfg?: LlmConfig | null;
+  /** 自定义 Skill 文件路径，默认读取 skills/<style>/SKILL.md */
+  skillPath?: string;
 }
 
 /** AI 主导分析：返回完整订单计划或 hold；未配置模型时走明确的离线分析桩 */
 export async function analyzeWithAi(input: AnalyzeInput): Promise<AiAnalysis> {
   const { report, atr, style, structureEvidence, fallbackCandidate, cards, cycle, params } = input;
+  const skill = loadSkill(style, input.skillPath);
   const cfg = input.cfg === undefined ? loadLlmConfig() : input.cfg;
   const nowSec = Math.floor(Date.now() / 1000);
 
@@ -263,7 +278,7 @@ export async function analyzeWithAi(input: AnalyzeInput): Promise<AiAnalysis> {
         model: cfg.model,
         temperature: 0.3,
         messages: [
-          { role: "system", content: SYSTEM_PROMPT },
+          { role: "system", content: skill },
           { role: "user", content: prompt },
         ],
       }),

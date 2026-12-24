@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { appendCard, experienceSummary, loadCards, promptExamples } from "./cards.js";
 import { createAccount, signalKey, stepAccount } from "./broker.js";
-import { analyzeWithAi, buildAnalysisPrompt, validateAiOrder } from "./llm.js";
+import { analyzeWithAi, buildAnalysisPrompt, loadSkill, validateAiOrder } from "./llm.js";
 import { calcAtr, DEFAULT_RISK_LIMITS, validateAndSize } from "./risk.js";
 import { reviewToStrategyPatch, reviewTrade } from "./review.js";
 import { detectIctSetup } from "./ict.js";
@@ -212,7 +212,7 @@ async function main(): Promise<void> {
     const prompt = buildAnalysisPrompt(report, 1.5, "ict", "【ICT】OB 97..100", [], "震荡区间", params);
     assert.ok(prompt.includes("100.00,100.40,99.60,100.00"));
     assert.ok(prompt.includes("【ICT】OB 97..100"));
-    assert.ok(prompt.includes("place_market|place_stop|place_limit"));
+    assert.ok(prompt.includes("请严格按 Skill 规则"));
 
     const order: AiOrderPlan = {
       action: "place_limit", setupType: "ict_sweep_retrace", side: "long",
@@ -226,6 +226,27 @@ async function main(): Promise<void> {
     const bad = validateAiOrder({ ...order, sl: 101 }, 101, 1.5, params, [], DEFAULT_RISK_LIMITS, NOW);
     assert.equal(bad.ok, false);
     assert.equal(bad.candidate, undefined);
+  });
+
+  await check("AI 规则来自独立 Skill 文件，支持覆盖与热更新", () => {
+    const ictSkill = loadSkill("ict");
+    assert.ok(ictSkill.includes("ict_sweep_retrace"));
+    assert.ok(ictSkill.includes("ict_sweep_consolidate_reverse"));
+    assert.ok(ictSkill.includes("名义价值（本金 × 杠杆）× 0.04%"));
+    assert.ok(ictSkill.includes("不设 K 线根数限制"));
+    const paSkill = loadSkill("pa");
+    assert.ok(paSkill.includes("pullback_ema") && paSkill.includes("breakout"));
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "set-skill-"));
+    const custom = path.join(dir, "SKILL.md");
+    fs.writeFileSync(custom, "---\nname: custom\n---\n# 自定义规则\n仅测试覆盖\n", "utf8");
+    assert.ok(loadSkill("ict", custom).includes("自定义规则"));
+    fs.writeFileSync(custom, "---\nname: custom\n---\n# 更新后规则\n", "utf8");
+    const future = new Date(Date.now() + 2_000);
+    fs.utimesSync(custom, future, future); // 确保 mtime 变化触发热更新
+    assert.ok(loadSkill("ict", custom).includes("更新后规则"));
+    assert.throws(() => loadSkill("ict", path.join(dir, "missing.md")));
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   // ── 合成 K 线：验证用户两条 ICT 规则（不依赖真实行情） ──────────────────
