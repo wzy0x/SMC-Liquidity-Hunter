@@ -12,6 +12,12 @@ import type { ExperienceCard } from "./types.js";
 export const CYCLES = ["极速上涨", "上涨通道", "下跌通道", "极速下跌", "震荡区间"] as const;
 export type Cycle = (typeof CYCLES)[number];
 
+/** 静态经验卡层（随仓库提交，对标参考项目 knowledge/cards） */
+export function staticCardsDir(): string {
+  return path.resolve(process.cwd(), "research", "self-evolving", "knowledge", "cards");
+}
+
+/** 本机增量经验卡层（gitignore，对标参考项目 knowledge/cards_live） */
 export function defaultCardsDir(): string {
   return path.resolve(process.cwd(), "research", "self-evolving", "knowledge", "cards_live");
 }
@@ -23,7 +29,7 @@ export function cycleFromReport(report: SmcReport): Cycle {
   return "震荡区间";
 }
 
-export function loadCards(dir = defaultCardsDir()): ExperienceCard[] {
+function readCardsFromDir(dir: string): ExperienceCard[] {
   if (!fs.existsSync(dir)) return [];
   const cards: ExperienceCard[] = [];
   for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".jsonl"))) {
@@ -37,6 +43,22 @@ export function loadCards(dir = defaultCardsDir()): ExperienceCard[] {
         // 忽略损坏行
       }
     }
+  }
+  return cards;
+}
+
+/** 默认合并静态层 + 本机增量层，按 id 去重（静态优先）、按决策时间降序 */
+export function loadCards(dir?: string, extraDir?: string): ExperienceCard[] {
+  const dirs = dir
+    ? (extraDir ? [dir, extraDir] : [dir])
+    : [staticCardsDir(), defaultCardsDir()];
+  const raw = dirs.flatMap(readCardsFromDir);
+  const seen = new Set<string>();
+  const cards: ExperienceCard[] = [];
+  for (const c of raw) {
+    if (seen.has(c.id)) continue;
+    seen.add(c.id);
+    cards.push(c);
   }
   return cards.sort((a, b) => b.decisionTime - a.decisionTime);
 }

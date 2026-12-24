@@ -8,14 +8,14 @@ import os from "node:os";
 import path from "node:path";
 import { appendCard, experienceSummary, loadCards, promptExamples } from "./cards.js";
 import { createAccount, signalKey, stepAccount } from "./broker.js";
-import { analyzeWithAi, buildAnalysisPrompt, loadSkill, validateAiOrder } from "./llm.js";
+import { analyzeWithAi, buildAnalysisPrompt, compactSeedPrompt, loadSkill, SEED_BUDGET, validateAiOrder } from "./llm.js";
 import { calcAtr, DEFAULT_RISK_LIMITS, validateAndSize } from "./risk.js";
 import { reviewToStrategyPatch, reviewTrade } from "./review.js";
 import { detectIctSetup } from "./ict.js";
 import { buildPaCandidate } from "./pa.js";
 import { buildCandidate } from "./signals.js";
 import { applyStrategyPatch, defaultParams, isStrategyActive, PARAM_BOUNDS } from "./strategy.js";
-import type { AiOrderPlan, Candidate, ClosedTrade, StrategyPatch } from "./types.js";
+import type { AiOrderPlan, Candidate, ClosedTrade, ExperienceCard, StrategyPatch } from "./types.js";
 import type { SmcReport } from "../../artifacts/api-server/src/lib/smc/types.js";
 import { runBacktest } from "./runner.js";
 import type { Candle } from "../../artifacts/api-server/src/lib/smc/types.js";
@@ -228,25 +228,59 @@ async function main(): Promise<void> {
     assert.equal(bad.candidate, undefined);
   });
 
-  await check("AI 规则来自独立 Skill 文件，支持覆盖与热更新", () => {
+  await check("AI 规则按 seed 机制多文件排序拼接、压缩并支持热更新", () => {
     const ictSkill = loadSkill("ict");
     assert.ok(ictSkill.includes("ict_sweep_retrace"));
     assert.ok(ictSkill.includes("ict_sweep_consolidate_reverse"));
     assert.ok(ictSkill.includes("名义价值（本金 × 杠杆）× 0.04%"));
-    assert.ok(ictSkill.includes("不设 K 线根数限制"));
+    assert.ok(ictSkill.includes("几根 K 线内"));
+    assert.ok(ictSkill.includes("【周期模板｜震荡区间】"));
+    assert.ok(ictSkill.indexOf("【00 人设与思维") < ictSkill.indexOf("【01 逐棒检查单"));
+    assert.ok(ictSkill.indexOf("【01 逐棒检查单") < ictSkill.indexOf("【02 用户 ICT"));
     const paSkill = loadSkill("pa");
     assert.ok(paSkill.includes("pullback_ema") && paSkill.includes("breakout"));
 
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "set-skill-"));
-    const custom = path.join(dir, "SKILL.md");
-    fs.writeFileSync(custom, "---\nname: custom\n---\n# 自定义规则\n仅测试覆盖\n", "utf8");
-    assert.ok(loadSkill("ict", custom).includes("自定义规则"));
-    fs.writeFileSync(custom, "---\nname: custom\n---\n# 更新后规则\n", "utf8");
+    // 字符预算压缩（对标参考项目 compact_seed_prompt）
+    const compact = compactSeedPrompt("甲".repeat(50), 12);
+    assert.equal([...compact].length, 12 + 1 + "[系统提示已压缩，实时交易只保留核心规则]".length);
+    assert.ok(compact.includes("[系统提示已压缩，实时交易只保留核心规则]"));
+    assert.equal(SEED_BUDGET.decision, 12_000);
+    assert.equal(SEED_BUDGET.review, 6_000);
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "set-seed-"));
+    fs.writeFileSync(path.join(dir, "02_后.txt"), "第二段", "utf8");
+    fs.writeFileSync(path.join(dir, "00_先.txt"), "第一段", "utf8");
+    assert.ok(loadSkill("ict", dir).indexOf("第一段") < loadSkill("ict", dir).indexOf("第二段"));
+    const single = path.join(dir, "custom.txt");
+    fs.writeFileSync(single, "单文件规则", "utf8");
+    assert.equal(loadSkill("ict", single), "单文件规则");
+    fs.writeFileSync(single, "更新后规则", "utf8");
     const future = new Date(Date.now() + 2_000);
-    fs.utimesSync(custom, future, future); // 确保 mtime 变化触发热更新
-    assert.ok(loadSkill("ict", custom).includes("更新后规则"));
-    assert.throws(() => loadSkill("ict", path.join(dir, "missing.md")));
+    fs.utimesSync(single, future, future); // 确保 mtime 变化触发热更新
+    assert.equal(loadSkill("ict", single), "更新后规则");
+    assert.throws(() => loadSkill("ict", path.join(dir, "missing")));
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  await check("经验卡按静态层 + 本机增量层合并去重", () => {
+    const staticDir = fs.mkdtempSync(path.join(os.tmpdir(), "set-static-"));
+    const liveDir = fs.mkdtempSync(path.join(os.tmpdir(), "set-live-"));
+    const makeCard = (id: string, t: number): ExperienceCard => ({
+      id, episode: id, cycle: "震荡区间", symbol: "BTCUSDT", timeframe: "5m",
+      source: "binance_um", action: "place_limit", setupType: "ict_sweep_retrace", side: "long",
+      outcome: "止盈 1", r: 1, creditR: 1, costR: 0.1, quality: 0.7, reason: "test",
+      evidence: [], zoneText: "test", after: "test", decisionTime: t, paramsVersion: 1,
+      reviewSource: "auto_trade_review",
+    });
+    appendCard(makeCard("dup", 100), staticDir);
+    appendCard(makeCard("static-only", 200), staticDir);
+    appendCard(makeCard("dup", 100), liveDir);
+    appendCard(makeCard("live-only", 300), liveDir);
+    const merged = loadCards(staticDir, liveDir);
+    assert.equal(merged.length, 3); // dup 去重，静态优先
+    assert.deepEqual(merged.map((c) => c.id), ["live-only", "static-only", "dup"]);
+    fs.rmSync(staticDir, { recursive: true, force: true });
+    fs.rmSync(liveDir, { recursive: true, force: true });
   });
 
   // ── 合成 K 线：验证用户两条 ICT 规则（不依赖真实行情） ──────────────────

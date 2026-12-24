@@ -63,4 +63,4 @@ ict-visualizer/shots/
 
 # Self-evolving trader runtime state (paper account, AI config, review cards)
 .trader_data/
-research/self-evolving/knowledge/
+research/self-evolving/knowledge/cards_live/

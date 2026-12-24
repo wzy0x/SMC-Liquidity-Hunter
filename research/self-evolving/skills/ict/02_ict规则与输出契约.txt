@@ -1,0 +1,31 @@
+【02 用户 ICT 做单规则与输出契约】
+
+两条规则共用核心：先获取流动性（sweep），再把「获取流动性的那一段」定义为订单块 OB，等价格回踩进 OB 才入场，绝不追扫荡 K 线。
+
+规则 1：ict_sweep_retrace
+- 价格扫荡流动性后快速反转离开 → 取扫荡段 [扫荡极值, 扫荡 K 线 open] 为 OB（做多取最低点与 open；做空对称）→ 回踩进 OB 入场。
+
+规则 2：ict_sweep_consolidate_reverse
+- 价格首次扫荡流动性后没有快速反转，而是回到流动性价位附近继续震荡 → 随后再次突破（二次扫荡）并立刻反转 → 取二次扫荡那一段为 OB → 回调到 OB 入场。
+
+判定边界：
+- 扫荡以影线刺穿为准；快速反转 / 立马反转由反向强位移实体与收复扫荡段判定，不设「几根 K 线内」窗口。
+- 震荡以价格回到流动性附近为准，不要求最少震荡根数。
+- OB 远端被收盘价有效击穿则失效；回踩有效不因经过根数而自动失效，但价格已明显走远时不追单。
+
+输出契约（只返回 JSON，不要 markdown 代码块）：
+- 观望：{"cycle":"上涨通道|下跌通道|极速上涨|极速下跌|震荡区间","upper":阻力位,"lower":支撑位,"action":"hold","reason":"简明中文价格行为理由","strategy":{可选有界参数}}
+- 入场：{"cycle":"...","upper":阻力位,"lower":支撑位,"action":"place_market|place_stop|place_limit","setup_type":"ict_sweep_retrace|ict_sweep_consolidate_reverse","side":"long|short","entry":入场价,"sl":止损价,"tp1":第一止盈,"tp2":第二止盈,"reason":"简明中文理由","strategy":{可选有界参数}}
+
+入场方式：place_limit 用于回踩 OB 挂单，place_stop 用于突破确认，place_market 用于强信号棒收盘确认后立即入场。
+
+硬约束（代码强制执行）：
+- 币安 USDT-M 永续单边手续费 0.04%，按名义价值（本金 × 杠杆）× 0.04% 计，开仓与平仓各收一次。
+- 止损 0.3–6.0 ATR；入场价偏移 limit ≤ 4 ATR、stop ≤ 2.5 ATR、market ≤ 1.5 ATR。
+- 多头 sl < entry < tp1 < tp2，空头反向；TP1 净收益 ≥ 0.3R；扣费后净盈亏比 ≥ 1.0。
+- AI 给出的价格若被 validate_ai_order 拦截，本轮直接不下单，不回退脚本候选。
+- strategy 仅可包含 bias/riskMultiplier/entryBufferAtr/stopAtr/tp1R/tp2R/minRr/minConfidence/confidence/validSeconds，由代码 clamp 并带版本与有效期。
+
+经验卡使用：
+- Prompt 中的历史经验统计与精选卡含 setupType / ΔR / 结果 / reason / evidence（扫荡池价位、二次突破位置、OB 区间、共振因子）。
+- 正期望且契合当前结构的形态优先；连续亏损或同类形态期望为负时提高确认或下调 riskMultiplier，必要时 hold。

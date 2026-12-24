@@ -3,12 +3,14 @@
 分支 `research/self-evolving-trader`：把 [wtiaw/self-evolving-trader](https://github.com/wtiaw/self-evolving-trader) 的闭环思路接入本仓库的 SMC/ICT 引擎。
 只借鉴架构思想，不拷贝其 Rust 代码。**AI 是分析决策主体，直接给出订单参数（action / side / entry / sl / tp1 / tp2），代码只提供结构证据、有界校验与执行。**
 
-- `skills/ict/SKILL.md`：**AI 的 ICT 规则与输出契约**（默认启用，改规则只改 Markdown，不内嵌代码）
-- `skills/pa/SKILL.md`：参考项目 PA 基线规则与输出契约（对照）
+- `skills/ict/*.txt`：**AI 的 ICT 规则文档**（对标参考项目 `knowledge/seed/`，按文件名排序拼接为 system 提示词，不内嵌代码）
+- `skills/pa/*.txt`：参考项目 PA 基线规则文档（对照）
+- `knowledge/cards/`：静态经验卡（随仓库提交，对标参考项目 `knowledge/cards/`）
+- `knowledge/cards_live/`：本机增量经验卡（gitignore，对标参考项目 `cards_live/`）
 - `ict.ts`：**用户自己的 ICT 结构扫描器**（默认启用），把扫荡池、OB 区间、规则 1/2 路径与回踩状态整理成证据喂给 AI
 - `pa.ts`：参考项目自带的 PA 风格上下文（EMA20 回踩 / 前高低突破），仅作对照基线
 
-## 你的 ICT 做单规则（`skills/ict/SKILL.md`）
+## 你的 ICT 做单规则（`skills/ict/`）
 
 两条规则共用核心：**先获取流动性（sweep），再把「获取流动性的那一段」定义为 OB，等价格回踩进 OB 才入场**，不追扫荡 K 线。机构对 `report` 的 BOS/CHoCH、日线偏好、PD、SMT 只做共振加分；OB 区间由已收盘 K 线路径独立推导（引擎的 `analyzeOrderBlocks` 要求 FVG 共振，不等于「扫荡那一段」）。
 
@@ -42,11 +44,13 @@ AI 订单参数校验（AI 给价被拒则不下单，不回退脚本候选）+ 
 
 | 参考项目机制 | 本分支实现 |
 |---|---|
+| `knowledge/seed/*.txt`：启动时按文件名排序拼接为 system 提示词，决策 12,000 字 / 复盘 6,000 字压缩 | `llm.ts` 的 `loadSkill` / `compactSeedPrompt`：读取 `skills/<style>/*.txt` 排序拼接、按 mtime 热更新、字符预算压缩 |
 | `build_prompt_with_stats`：20 根 K 线 + 经验统计 + 经验卡，AI 直接输出订单参数 | `llm.ts` 的 `buildAnalysisPrompt` / `analyzeWithAi`；ICT/PA 结构证据由 `describeIctContext` / `describePaContext` 提供，AI 自主决定 `hold` 或 `place_market / place_stop / place_limit` 与完整价格 |
 | `validate_ai_order`：AI 给价被拒则不下单，不回退脚本候选 | `validateAiOrder` 校验方向、入场偏移、0.3–6 ATR 止损、几何、费用与净盈亏比后交 `risk.ts` 定仓 |
 | 有版本、有 TTL 的 `StrategyParams` + 范围 clamp | `strategy.ts`，仅行为参数变化递增 `version`，过期信号不进订单 |
 | 手续费按名义价值计、确定性风控 | `risk.ts` + `broker.ts`：币安 0.04% 单边 × 名义价值（本金 × 杠杆）；风险预算、杠杆、集中度 |
 | 本地模拟盘、保护单、恢复对账 | `broker.ts`：本地 jsonl/json 账本、TP1 减仓保本、信号键幂等去重，不连接实盘 |
+| `knowledge/cards/` 静态卡 + `cards_live/` 本机增量 | `cards.ts`：`knowledge/cards/` 随仓库提交、`knowledge/cards_live/` 仅 `--persist` 写入，两层按 id 去重合并 |
 | 自动复盘、经验卡、精选样本进 Prompt | `review.ts` + `cards.ts`：按周期/品种/质量相关性筛选、episode 去重、卡片携带 ICT 证据与 setup 实绩 |
 | 复盘形成下一版参数 | `reviewToStrategyPatch()`：负期望降风险、正期望恢复，再经 `strategy.ts` clamp |
 | Token 统计与成本控制 | 只发送最近 20 根已收盘 K 线 + 压缩结构证据 + 精选经验卡；统计 prompt/completion/total |
@@ -59,7 +63,7 @@ pnpm run research:analyze                      # 对最新 500 根 5m K 线跑�
 pnpm run research:backtest -- --stride 10      # 顺序重放 499 根 K 线，跑 ICT 闭环
 pnpm run research:backtest -- --style pa       # 切到参考项目 PA 基线做对照
 pnpm run research:backtest -- --year 2026      # 拉取今年 5m 归档数据跑全年回测
-pnpm run research:backtest -- --skill my/SKILL.md  # 覆盖 AI 规则 Skill 文件
+pnpm run research:backtest -- --skill my_rules/    # 覆盖 AI 规则目录或单文件
 pnpm run research:backtest -- --persist        # 持久化模拟账本与经验卡到本机
 pnpm run research:status                       # 查看本机账本与经验统计
 ```
@@ -67,7 +71,7 @@ pnpm run research:status                       # 查看本机账本与经验统�
 回测默认使用 `ict-visualizer/data/BTCUSDT-5m.json`（官方归档静态快照，非实时行情），可用 `--data <path>` 指定其他文件，默认不写本机账本。
 `--stride 10` 表示每 10 根 K 线做一次 SMC + AI 分析，每根 K 线都推进挂单与持仓。
 `--year 2026` 从币安官方归档拉取该年 5m 已收盘 K 线（fapi 优先、归档回退，缓存到 `.cache/binance-um/`），归档通常延迟至前天 UTC。
-AI 规则默认读取 `skills/<style>/SKILL.md`（可用 `--skill <path>` 或 `SELF_EVOLVING_SKILL` 覆盖，按文件 mtime 热更新）；代码不内嵌交易规则，改规则只需改 Markdown。本机知识库与账本已清空，`--persist` 才会重新写入。
+AI 规则默认读取 `skills/<style>/*.txt` 按文件名排序拼接（决策 12,000 字、复盘 6,000 字压缩；可用 `--skill <path>` 或 `SELF_EVOLVING_SKILL` 覆盖目录或单文件，按 mtime 热更新）；代码不内嵌交易规则。`knowledge/cards_live/` 与账本已清空，`--persist` 才会写入增量经验卡。
 
 ### 接入真实 AI
 
@@ -92,8 +96,10 @@ export SELF_EVOLVING_LLM_KEY="your-key"
 
 ```
 research/self-evolving/
-  skills/ict/SKILL.md   AI 的 ICT 规则与输出契约
-  skills/pa/SKILL.md    AI 的 PA 基线规则与输出契约
+  skills/ict/*.txt      AI 的 ICT 规则（00 人设 / 01 检查单 / 02 规则契约 / cycle_* 周期模板）
+  skills/pa/*.txt       AI 的 PA 对照基线规则
+  knowledge/cards/      静态经验卡（随仓库提交）
+  knowledge/cards_live/ 本机增量经验卡（gitignore）
   types.ts       数据契约
   strategy.ts    有界可版本化策略参数
   ict.ts         用户 ICT 结构扫描器（扫荡/OB/回踩证据，供 AI 分析）

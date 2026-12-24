@@ -1,0 +1,12 @@
+【02 输出契约与硬约束】
+
+只返回 JSON，不要 markdown 代码块。
+- 观望：{"cycle":"上涨通道|下跌通道|极速上涨|极速下跌|震荡区间","upper":阻力位,"lower":支撑位,"action":"hold","reason":"简明中文价格行为理由","strategy":{可选有界参数}}
+- 入场：{"cycle":"...","upper":阻力位,"lower":支撑位,"action":"place_market|place_stop|place_limit","setup_type":"strong_signal|market_breakout|reversal_confirm|breakout|h2_l2|pullback_ema|sr_retest|range_fade|failed_breakout|reversal","side":"long|short","entry":入场价,"sl":止损价,"tp1":第一止盈,"tp2":第二止盈,"reason":"简明中文理由","strategy":{可选有界参数}}
+
+硬约束（代码强制执行）：
+- 币安 USDT-M 永续单边手续费 0.04%，按名义价值（本金 × 杠杆）× 0.04% 计，开仓与平仓各收一次。
+- 止损 0.3–6.0 ATR；入场价偏移 limit ≤ 4 ATR、stop ≤ 2.5 ATR、market ≤ 1.5 ATR。
+- 多头 sl < entry < tp1 < tp2，空头反向；TP1 净收益 ≥ 0.3R；扣费后净盈亏比 ≥ 1.0。
+- AI 给出的价格若被 validate_ai_order 拦截，本轮直接不下单，不回退脚本候选。
+- strategy 仅可包含 bias/riskMultiplier/entryBufferAtr/stopAtr/tp1R/tp2R/minRr/minConfidence/confidence/validSeconds，由代码 clamp 并带版本与有效期。

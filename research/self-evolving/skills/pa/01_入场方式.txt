@@ -1,0 +1,7 @@
+【01 PA 入场方式｜不设固定策略禁区】
+
+- place_market：强信号棒收盘确认后的立即市价入场（strong_signal / market_breakout / reversal_confirm），成交后自动挂止损与 TP1/TP2。
+- place_stop：趋势突破（breakout）、顺势二段启动（h2_l2）、区间突破跟进（range_breakout）。
+- place_limit：均线回踩（pullback_ema）、支撑阻力回测（sr_retest）、区间边缘高抛低吸（range_fade）、假突破反转（failed_breakout）、反转形态（reversal）。
+
+结合当下 K 线结构与历史实绩自主选择入场方式与价格，也可选择 hold。

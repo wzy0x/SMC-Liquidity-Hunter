@@ -57,28 +57,55 @@ export function loadLlmConfig(): LlmConfig | null {
   return null;
 }
 
-const skillCache = new Map<string, { text: string; mtimeMs: number }>();
+/** 对标参考项目 compact_seed_prompt：决策 12,000 字、复盘 6,000 字 */
+export const SEED_BUDGET = { decision: 12_000, review: 6_000 } as const;
+
+export function compactSeedPrompt(seed: string, maxChars: number): string {
+  const trimmed = seed.trim();
+  const chars = [...trimmed];
+  if (chars.length <= maxChars) return trimmed;
+  return chars.slice(0, maxChars).join("") + "\n[系统提示已压缩，实时交易只保留核心规则]";
+}
+
+const skillCache = new Map<string, { text: string; signature: string }>();
 
 export function defaultSkillPath(style: SignalStyle): string {
-  return path.resolve(process.cwd(), "research", "self-evolving", "skills", style, "SKILL.md");
+  return path.resolve(process.cwd(), "research", "self-evolving", "skills", style);
 }
 
 /**
- * 读取 AI 规则 Skill（不内嵌在代码中）。
- * 支持 --skill / SELF_EVOLVING_SKILL 覆盖，按文件 mtime 热更新，改规则无需改代码。
+ * 对标参考项目 knowledge/seed：读取目录下全部 .txt 按文件名排序拼接为 system 提示词，
+ * 支持 --skill / SELF_EVOLVING_SKILL 覆盖（目录或单文件），按 mtime 热更新并做字符预算压缩。
  */
-export function loadSkill(style: SignalStyle, overridePath?: string): string {
-  const file = overridePath ?? process.env["SELF_EVOLVING_SKILL"] ?? defaultSkillPath(style);
-  const resolved = path.resolve(file);
-  if (!fs.existsSync(resolved)) {
-    throw new Error(`AI 规则 Skill 文件不存在: ${resolved}`);
+export function loadSkill(
+  style: SignalStyle,
+  overridePath?: string,
+  maxChars = SEED_BUDGET.decision,
+): string {
+  const target = path.resolve(overridePath ?? process.env["SELF_EVOLVING_SKILL"] ?? defaultSkillPath(style));
+  if (!fs.existsSync(target)) {
+    throw new Error(`AI 规则 Skill 不存在: ${target}`);
   }
-  const stat = fs.statSync(resolved);
-  const cached = skillCache.get(resolved);
-  if (cached && cached.mtimeMs === stat.mtimeMs) return cached.text;
-  const text = fs.readFileSync(resolved, "utf8").trim();
-  skillCache.set(resolved, { text, mtimeMs: stat.mtimeMs });
-  return text;
+  const stat = fs.statSync(target);
+  const isDir = stat.isDirectory();
+  const files = isDir
+    ? fs.readdirSync(target).filter((f) => f.endsWith(".txt")).sort()
+    : [target];
+  const signature = isDir
+    ? files.map((f) => `${f}:${fs.statSync(path.join(target, f)).mtimeMs}`).join("|")
+    : `file:${stat.mtimeMs}`;
+  const cached = skillCache.get(target);
+  let raw: string;
+  if (cached && cached.signature === signature) {
+    raw = cached.text;
+  } else {
+    raw = files
+      .map((f) => fs.readFileSync(isDir ? path.join(target, f) : f, "utf8").trim())
+      .filter(Boolean)
+      .join("\n\n");
+    skillCache.set(target, { text: raw, signature });
+  }
+  return compactSeedPrompt(raw, maxChars);
 }
 
 export function buildAnalysisPrompt(
