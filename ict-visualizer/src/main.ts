@@ -325,7 +325,7 @@ interface DataSet {
 }
 
 interface LayerState {
-  /** 突然放量的高低点：缠论笔端点（默认） */
+  /** 突然放量的高低点（默认） */
   volumeLiquidity: boolean;
   /** 缠论笔连线（可选对照） */
   chanStrokes: boolean;
@@ -353,7 +353,7 @@ const state: {
   timeframe: "4h",
   layers: {
     volumeLiquidity: true,
-    chanStrokes: true,
+    chanStrokes: false,
     eq: true,
     trendlines: true,
     liquidity: false,
@@ -494,7 +494,7 @@ function applyOverlays(): void {
     }
   }
 
-  // 0.5) 突然放量的高 / 低点（缠论笔端点 = 一小波的顶/底，默认核心流动性位置）
+  // 0.5) 突然放量的高 / 低点（默认核心流动性位置）
   if (layers.volumeLiquidity) {
     for (const lv of report.volumeLiquidity ?? []) {
       const isHigh = lv.kind === "high";
@@ -506,7 +506,7 @@ function applyOverlays(): void {
           { timestamp: last.time * 1000, value: lv.price },
         ],
         extendData: {
-          label: `波${isHigh ? "高" : "低"} ${lv.volRatio.toFixed(1)}×${lv.swept ? " · 已扫" : ""}`,
+          label: `放量${isHigh ? "高" : "低"} ${lv.volRatio.toFixed(1)}×${lv.swept ? " · 已扫" : ""}`,
           color,
           dashed: true,
           extendRight: true,
@@ -778,7 +778,7 @@ function renderSidebar(): void {
       <span>数据：币安 USDT-M 永续 · ${ds.source === "fapi" ? "fapi 实时" : "官方归档"}</span>
     </div>
     <div class="grid4">
-      <div class="stat"><b>${volLevels.length}</b><span>放量波段顶底</span></div>
+      <div class="stat"><b>${volLevels.length}</b><span>放量高低点</span></div>
       <div class="stat"><b>${eqPools.length}</b><span>EQH / EQL</span></div>
       <div class="stat"><b>${trendlines.length}</b><span>平缓趋势线</span></div>
       <div class="stat"><b>${activePools.length}</b><span>全部流动性</span></div>
@@ -786,12 +786,12 @@ function renderSidebar(): void {
   `;
 
   const volRows = volLevels.slice().reverse().map((lv) => `
-    <div class="row" data-jump="${lv.time}" title="缠论笔端点（${fmtTime(lv.startTime)} → ${fmtTime(lv.endTime)} 一小波）· 端点附近放量 ${lv.volRatio.toFixed(2)}× 前20根均量 · 波段幅度 ${lv.waveAtr.toFixed(2)} ATR${lv.swept ? " · 后续已被影线扫过" : ""}">
+    <div class="row" data-jump="${lv.time}" title="成交量 ${lv.volRatio.toFixed(2)}× 前20根均量 · 振幅 ${lv.rangeAtr.toFixed(2)} ATR · 影线 ${lv.wickAtr.toFixed(2)} ATR${lv.swept ? " · 后续已被影线扫过" : ""}">
       <span class="t">${fmtTime(lv.time)}</span>
-      <span class="tag ${lv.kind === "high" ? "liq-bsl" : "liq-ssl"}">波${lv.kind === "high" ? "高" : "低"}</span>
+      <span class="tag ${lv.kind === "high" ? "liq-bsl" : "liq-ssl"}">放量${lv.kind === "high" ? "高" : "低"}</span>
       <span class="p">${fmtPrice(lv.price)}</span>
       <span class="dim">${lv.volRatio.toFixed(1)}×${lv.swept ? " · 已扫" : ""}</span>
-    </div>`).join("") || `<div class="empty">暂无缠论笔端点伴随放量的波段顶底</div>`;
+    </div>`).join("") || `<div class="empty">暂无突然放量的高低点</div>`;
 
   const eqRows = eqPools.map((p) => `
     <div class="row" data-jump="${p.time}">
@@ -843,7 +843,7 @@ function renderSidebar(): void {
 
   el.innerHTML = `
     <details open>
-      <summary>放量波段顶底（缠论笔端点） <em>${volLevels.length}</em></summary>
+      <summary>放量高低点（流动性位置） <em>${volLevels.length}</em></summary>
       <div class="rows">${volRows}</div>
     </details>
     <details open>
@@ -906,7 +906,7 @@ function updateStatus(): void {
   if (!statusEl || !state.report || !state.dataset) return;
   const r = state.report;
   const activePools = r.liquidity.pools.filter((p) => !p.wasSwept);
-  statusEl.textContent = `显示：${(r.volumeLiquidity ?? []).length} 放量波段顶底（缠论笔） · ${activePools.filter((p) => p.type === "EQH" || p.type === "EQL").length} EQH/EQL · ${(r.trendlines ?? []).length} 平缓趋势线（其余图层默认关闭）`;
+  statusEl.textContent = `显示：${(r.volumeLiquidity ?? []).length} 放量高低点 · ${activePools.filter((p) => p.type === "EQH" || p.type === "EQL").length} EQH/EQL · ${(r.trendlines ?? []).length} 多触点平缓趋势线（其余图层默认关闭，可勾选开启）`;
 }
 
 // ── 主加载流程 ────────────────────────────────────────────────────────────────

@@ -14937,8 +14937,84 @@
     return out.sort((a, b) => b.confidence - a.confidence);
   }
 
-  // artifacts/api-server/src/lib/smc/chanlun.ts
+  // artifacts/api-server/src/lib/smc/volume-liquidity.ts
   function calcATR4(candles, period) {
+    const atr = new Array(candles.length).fill(0);
+    for (let i = 1; i < candles.length; i++) {
+      const c = candles[i];
+      const pc = candles[i - 1].close;
+      const tr = Math.max(c.high - c.low, Math.abs(c.high - pc), Math.abs(c.low - pc));
+      atr[i] = i < period ? tr : (atr[i - 1] * (period - 1) + tr) / period;
+    }
+    if (candles.length > 1 && atr[0] === 0) atr[0] = atr[1];
+    return atr;
+  }
+  function analyzeVolumeLiquidity(candles, timeframe = "4h", options = {}) {
+    const n = candles.length;
+    const lookback = SMC_CONFIG.pivotLookbackPerTf[timeframe] ?? 3;
+    const minVolRatio = options.minVolRatio ?? 1.8;
+    const maxLevels = options.maxLevels ?? 8;
+    if (n < 25) return [];
+    const atrPeriod = SMC_CONFIG.atrPeriodPerTf[timeframe] ?? SMC_CONFIG.atrPeriod;
+    const atr = calcATR4(candles, atrPeriod);
+    const candidates = [];
+    let volSum = 0;
+    for (let i = 20; i < n; i++) {
+      if (i === 20) {
+        for (let k = 0; k < 20; k++) volSum += candles[k].volume;
+      } else {
+        volSum += candles[i - 1].volume - candles[i - 21].volume;
+      }
+      const avgVol = volSum / 20;
+      if (avgVol <= 0) continue;
+      const c = candles[i];
+      const volRatio = c.volume / avgVol;
+      if (volRatio < minVolRatio) continue;
+      const a = atr[i] || 1;
+      const rangeAtr = (c.high - c.low) / a;
+      const wickAtr = Math.max(c.high - Math.max(c.open, c.close), Math.min(c.open, c.close) - c.low) / a;
+      if (rangeAtr < 0.8 && wickAtr < 0.4) continue;
+      const from = Math.max(0, i - lookback);
+      const to = Math.min(n, i + lookback + 1);
+      let isHigh = true;
+      let isLow = true;
+      for (let j = from; j < to; j++) {
+        if (j === i) continue;
+        if (candles[j].high >= c.high) isHigh = false;
+        if (candles[j].low <= c.low) isLow = false;
+      }
+      if (!isHigh && !isLow) continue;
+      const kinds = [];
+      if (isHigh) kinds.push("high");
+      if (isLow) kinds.push("low");
+      for (const kind of kinds) {
+        const price = kind === "high" ? c.high : c.low;
+        let swept = false;
+        for (let k = i + 1; k < n; k++) {
+          if (kind === "high" ? candles[k].high > price : candles[k].low < price) {
+            swept = true;
+            break;
+          }
+        }
+        const reaction = Math.max(rangeAtr, wickAtr * 1.4);
+        const score = volRatio * (0.6 + 0.4 * Math.min(3, reaction)) * (swept ? 0.6 : 1);
+        candidates.push({ index: i, time: c.time, price, kind, volRatio, rangeAtr, wickAtr, swept, score });
+      }
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    const picked = [];
+    for (const lv of candidates) {
+      const dup = picked.some(
+        (p) => p.kind === lv.kind && (Math.abs(p.index - lv.index) <= 3 || Math.abs(p.price - lv.price) / lv.price <= 3e-3)
+      );
+      if (!dup) picked.push(lv);
+      if (picked.length >= maxLevels) break;
+    }
+    return picked.sort((a, b) => a.index - b.index);
+  }
+
+  // artifacts/api-server/src/lib/smc/chanlun.ts
+  function calcATR5(candles, period) {
     const atr = new Array(candles.length).fill(0);
     for (let i = 1; i < candles.length; i++) {
       const c = candles[i];
@@ -15031,7 +15107,7 @@
   }
   function buildStrokes(candles, merged, fractals, options = {}) {
     const minGap = options.minStrokeMergedBars ?? 5;
-    const atr = calcATR4(candles, SMC_CONFIG.atrPeriodPerTf["1h"] ?? 14);
+    const atr = calcATR5(candles, SMC_CONFIG.atrPeriodPerTf["1h"] ?? 14);
     const minAtr = options.minStrokeAtr ?? 0.8;
     const strokes = [];
     let last = null;
@@ -15304,7 +15380,7 @@
     const dailyBias = analyzeDailyBias(options.dailyCandles ?? []);
     const trendlines = analyzeTrendlines(candles, structure.pivots, timeframe);
     const chan = analyzeChanLiquidity(candles, timeframe);
-    const volumeLiquidity = chan.levels;
+    const volumeLiquidity = analyzeVolumeLiquidity(candles, timeframe);
     const bias2 = structure.bias !== "neutral" ? structure.bias : dailyBias.bias;
     for (const ob of orderBlocks) {
       if (ob.type === (bias2 === "bullish" ? "bullish" : "bearish")) {

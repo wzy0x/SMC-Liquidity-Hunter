@@ -272,9 +272,9 @@ export function buildReport(
   const pdArray    = analyzePdArray(candles, timeframe);
   const dailyBias  = analyzeDailyBias(options.dailyCandles ?? []);
   const trendlines = analyzeTrendlines(candles, structure.pivots, timeframe);
-  // 放量高低点改用缠论笔端点：标的是「一小波」的高/低点，而非单根放量 K 线的影线
+  // 默认放量高低点：单根局部极值 + 成交量突增（缠论笔端点保留在 chanStrokes 供对照）
   const chan = analyzeChanLiquidity(candles, timeframe);
-  const volumeLiquidity = chan.levels;
+  const volumeLiquidity = analyzeVolumeLiquidity(candles, timeframe);
 
   // 将高周期偏好一致性应用到 OB 置信度（此处偏好已知）
   const bias = structure.bias !== "neutral" ? structure.bias : dailyBias.bias;

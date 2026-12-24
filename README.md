@@ -2,7 +2,7 @@
 
 基于上游仓库 [wzy0x/SMC-Liquidity-Hunter](https://github.com/wzy0x/SMC-Liquidity-Hunter) 的分支 `feat/ict-visualizer`，只保留我们实际使用的部分：
 
-- **SMC/ICT 引擎**：BOS / CHoCH、订单块 OB、FVG、流动性池 BSL/SSL/EQH/EQL、缠论笔端点 + 放量波段顶底、多触点平缓趋势线、PD Array、日线偏好、SMT
+- **SMC/ICT 引擎**：BOS / CHoCH、订单块 OB、FVG、流动性池 BSL/SSL/EQH/EQL、突然放量的高低点、多触点平缓趋势线、缠论笔（可选对照）、PD Array、日线偏好、SMT
 - **数据源**：币安 USDT-M 永续（BTCUSDT / ETHUSDT），优先 `fapi` 实时接口，不可达时回退 `data.binance.vision` 官方归档
 - **可视化**：KLineChart v10 页面（`ict-visualizer/`），默认只显示流动性位置（放量高低点 + EQH/EQL + 多触点平缓趋势线）、成交量柱副图（无 MA），其余图层可勾选；多品种/多周期切换、AI 读图对照页 `/ai/`
 - **社区参考目录**：`docs/annotation-research/README.md`（缠论笔/分型替代 ZigZag、流动性/量能标注、自动趋势线思路）

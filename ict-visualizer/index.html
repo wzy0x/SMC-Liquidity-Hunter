@@ -210,8 +210,8 @@
   <main>
     <section class="chart-area">
       <div class="layerbar">
-        <label class="chip" title="缠论笔端点（包含处理 → 分型 → 笔）：标出一小波的顶/底，端点附近成交量 ≥ 1.8× 前 20 根均量；按显著度取前 8"><input type="checkbox" data-layer="volumeLiquidity" checked /><span class="dot" style="background:#f6465d"></span>放量波段顶底（缠论笔）</label>
-        <label class="chip" title="显示缠论笔的连线，便于核对一小波的起止端点"><input type="checkbox" data-layer="chanStrokes" checked /><span class="dot" style="background:#fb923c"></span>缠论笔连线</label>
+        <label class="chip" title="局部高/低点且成交量 ≥ 1.8× 前 20 根均量，振幅 ≥ 0.8 ATR 或影线 ≥ 0.4 ATR；按显著度取前 8，不按时间远近"><input type="checkbox" data-layer="volumeLiquidity" checked /><span class="dot" style="background:#f6465d"></span>放量高低点</label>
+        <label class="chip" title="可选对照：缠论笔连线（包含处理 → 分型 → 笔），规则较严格、用于看大结构"><input type="checkbox" data-layer="chanStrokes" /><span class="dot" style="background:#fb923c"></span>缠论笔连线</label>
         <label class="chip" title="等高 / 等低点形成的买卖侧流动性池"><input type="checkbox" data-layer="eq" checked /><span class="dot" style="background:#facc15"></span>EQH / EQL</label>
         <label class="chip" title="多触点（≥3 触）且平缓（3°–45°，按 0.5×中位数 ATR/bar = 45° 归一化）的斜向趋势线；排除太陡的快速下探"><input type="checkbox" data-layer="trendlines" checked /><span class="dot" style="background:#2dd4bf"></span>多触点平缓趋势线</label>
         <span class="spacer"></span>
@@ -225,7 +225,7 @@
       </div>
       <div id="chart"></div>
       <div class="footnote">
-        默认只显示流动性位置：① 放量波段顶底 = 缠论思路（K 线包含处理 → 顶/底分型 → 笔，方向交替、间隔 ≥5 根合并 K 线、幅度 ≥0.8 ATR），只取已确认笔端点且端点附近放量 ≥1.8× 前 20 根均量的一小波高/低点，标的是整小波的极值而非单根 K 线影线，按显著度取前 8；② EQH / EQL = 等高 / 等低流动性池；③ 多触点平缓趋势线 = ≥3 触、倾斜角 3°–45°（0.5×中位数 ATR/bar = 45°）。其余 BSL/SSL、摆动点、BOS/CHoCH、OB、FVG、SMT 默认关闭，可在图例栏勾选（缠论笔连线默认开启，便于核对每个高低点属于哪一小波）。下方副图仅有成交量柱（无 MA）。参考思路目录见 docs/annotation-research/README.md。
+        默认只显示流动性位置：① 放量高低点 = ±lookback 局部极值且成交量 ≥1.8× 前 20 根均量、振幅 ≥0.8 ATR 或影线 ≥0.4 ATR，按显著度取前 8（已扫过者降权）；② EQH / EQL = 等高 / 等低流动性池；③ 多触点平缓趋势线 = ≥3 触、倾斜角 3°–45°（按 0.5×中位数 ATR/bar = 45° 归一化，排除快速下探的陡线），两锚点间影线不穿越、收盘破线记虚线。其余 BSL/SSL、摆动点、BOS/CHoCH、OB、FVG、SMT、缠论笔连线默认关闭，可在上方图例栏勾选。下方副图仅有成交量柱（无 MA）。参考思路目录见 docs/annotation-research/README.md。
       </div>
     </section>
     <aside>

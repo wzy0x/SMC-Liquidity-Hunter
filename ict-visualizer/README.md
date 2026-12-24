@@ -18,7 +18,7 @@ python -m http.server 8088 --directory ict-visualizer
 
 - 品种：`BTCUSDT` / `ETHUSDT`
 - 周期：`1m` / `5m` / `15m` / `1h` / `4h` / `1d`
-- **默认只显示流动性位置**：突然放量的波段顶底（缠论笔端点，附笔连线）、EQH/EQL、多触点平缓趋势线；其余 BSL/SSL、摆动点 HH/HL/LH/LL、BOS/CHoCH、OB、FVG、SMT 默认关闭，可在图例栏勾选
+- **默认只显示流动性位置**：突然放量的高低点、EQH/EQL、多触点平缓趋势线；缠论笔连线及其他 BSL/SSL、摆动点 HH/HL/LH/LL、BOS/CHoCH、OB、FVG、SMT 默认关闭，可在图例栏勾选
 - 成交量副图：KLineChart 内置 `VOL`（仅红涨绿跌成交量柱，`calcParams: []` 去掉 MA5/10/20），主页面与 `/ai/` 都有
 - 右侧面板：放量高低点、EQH/EQL、多触点平缓趋势线在上，其余引擎输出折叠在下方（点击行可让图表滚动到对应 K 线）
 
@@ -31,7 +31,8 @@ python -m http.server 8088 --directory ict-visualizer
 | 订单块 OB | 脉冲位移前最后一根反向 K 线；要求位移窗口内存在 FVG；区域 = open → 影线远端；只标注 `valid && !isMitigated` 的活跃块 |
 | FVG | 三 K 线不重叠（看涨：`prev.high < next.low`；看跌：`prev.low > next.high`）+ 实体占比 ≥ 0.5 + 量能过滤；回补比例按最大回撤深度计算 |
 | 流动性池 | 局部极值形成的 BSL/SSL；与另一极值相差 < 0.1% 时标为 EQH/EQL；`wasSwept` 以影线穿越（最高/最低价越过池价位）为准 |
-| 放量波段顶底（缠论笔端点） | `chanlun.ts`：K 线包含处理（向上取高高/高低、向下取低高/低低）→ 顶/底分型（右侧 K 线确认）→ 笔（方向交替、间隔 ≥5 根合并 K 线、幅度 ≥0.8 ATR）；只取已确认笔端点且端点附近成交量 ≥1.8× 前 20 根均量，标的是**一小波的顶/底**而非单根 K 线影线；同侧 0.3% 或相邻 4 根去重，按显著度取前 8（已扫过者降权 · 0.6）。旧的单根极值版本保留在 `volume-liquidity.ts` 供对照 |
+| 放量高低点 | `volume-liquidity.ts`：±lookback 局部极值 + 成交量 ≥ 1.8× 前 20 根均量 + 振幅 ≥ 0.8 ATR 或影线 ≥ 0.4 ATR；同侧价位（0.3%）或相邻 K 线（≤3）去重，按显著度取前 8（已扫过者降权 · 0.6），不按时间远近 |
+| 缠论笔（可选对照） | `chanlun.ts`：包含处理 → 顶/底分型 → 笔（方向交替、≥5 根合并 K 线、≥0.8 ATR）；结构更干净但规则偏严，小波动会被跨过，默认只作可选连线对照 |
 | 趋势线（斜） | 连接两个依次抬高的摆动低点（上升支撑线）或依次降低的摆动高点（下降阻力线）；两锚点之间影线不得有效穿越连线；≥3 触；倾斜角 3°–45°（按 0.5 × 中位数 ATR/bar = 45° 归一化，排除快速下探的陡线）；收盘价越过连线超出容差记为已破线（虚线）；支撑 / 阻力各取最优一条 |
 | SMT | 主品种创新高/新低而关联品种（BTC↔ETH）未同步确认；按时间戳对齐 |
 
@@ -88,7 +89,7 @@ pnpm run build:ict-visualizer
 
 默认只画与流动性位置直接相关的三类标注，避免事无巨细的 PD Array 淹没价格反应：
 
-1. `report.volumeLiquidity`：缠论笔端点 + 放量的一小波顶 / 底（详见上表），并画出 `report.chanStrokes` 笔连线供核对
+1. `report.volumeLiquidity`：突然放量的高 / 低点（详见上表）；`report.chanStrokes` 与笔连线为可选对照
 2. `report.liquidity.pools` 中的 `EQH` / `EQL`
 3. `report.trendlines`：≥3 触、3°–45° 的多触点平缓趋势线
 
