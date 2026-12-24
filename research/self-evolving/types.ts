@@ -8,7 +8,12 @@
 export type Bias = "long" | "short" | "both" | "flat";
 export type Side = "long" | "short";
 export type OrderKind = "limit" | "stop";
-export type SetupType = "ob_retest" | "fvg_retest" | "sweep_reversal" | "bos_continuation";
+/** 信号风格：pa = 参考项目自带 EMA20 基线；ict = 用户自定义 ICT 扫荡→OB 回踩规则 */
+export type SignalStyle = "ict" | "pa";
+export type SetupType =
+  | "pa_ema_pullback" | "pa_breakout"
+  | "ict_sweep_retrace" | "ict_sweep_consolidate_reverse"
+  | "ob_retest" | "fvg_retest" | "sweep_reversal" | "bos_continuation";
 export type MarketState = "trending_up" | "trending_down" | "ranging" | "reversal" | "unknown";
 export type DecisionVerdict = "approve" | "veto" | "wait";
 export type ParamsSource = "defaults" | "ai" | "review";

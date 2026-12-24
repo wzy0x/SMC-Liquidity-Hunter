@@ -40,6 +40,7 @@ import type {
   Candidate,
   ExperienceCard,
   PaperAccount,
+  SignalStyle,
   StrategyParams,
   TokenUsage,
 } from "./types.js";
@@ -87,6 +88,7 @@ export interface BacktestOptions {
   stride?: number;
   start?: number;
   equity?: number;
+  style?: SignalStyle;
   persist?: boolean;
   accountFile?: string;
   cardsDir?: string;
@@ -95,6 +97,7 @@ export interface BacktestOptions {
 export interface BacktestResult {
   symbol: string;
   timeframe: string;
+  style: SignalStyle;
   bars: number;
   analysisRounds: number;
   orders: number;
@@ -134,6 +137,7 @@ export async function runBacktest(options: BacktestOptions = {}): Promise<Backte
   let params = account.params;
   const cards: ExperienceCard[] = options.persist ? loadCards(cardsDir) : [];
   const llmCfg = loadLlmConfig();
+  const style: SignalStyle = options.style ?? "ict";
 
   const limits = { ...DEFAULT_RISK_LIMITS, equity };
   const paramEvolution: BacktestResult["paramEvolution"] = [];
@@ -175,7 +179,7 @@ export async function runBacktest(options: BacktestOptions = {}): Promise<Backte
       lastCycle = cycleFromReport(report);
 
       // 1) 脚本候选 → 2) AI 判断 → 3) 有界参数更新 → 4) 用新参数重算候选
-      candidate = buildCandidate(report, params, atr);
+      candidate = buildCandidate(report, params, atr, style, window);
       const decision = await decideWithAi(report, candidate, params, cards, lastCycle, llmCfg);
       lastDecision = decision;
       decisionReason = decision.reason;
@@ -187,7 +191,7 @@ export async function runBacktest(options: BacktestOptions = {}): Promise<Backte
       }
       params = applyStrategyPatch(params, decision.strategy, barSec, "ai", decision.reason);
       trackParams();
-      candidate = decision.verdict === "approve" ? buildCandidate(report, params, atr) : null;
+      candidate = decision.verdict === "approve" ? buildCandidate(report, params, atr, style, window) : null;
     }
 
     // 5) 确定性风控 + 模拟盘推进
@@ -241,6 +245,7 @@ export async function runBacktest(options: BacktestOptions = {}): Promise<Backte
   return {
     symbol: data.symbol,
     timeframe: data.timeframe,
+    style,
     bars: data.candles.length,
     analysisRounds,
     orders: account.orders.length + account.trades.length,
@@ -274,14 +279,17 @@ async function main(): Promise<void> {
     const strideArg = args.get("stride");
     const startArg = args.get("start");
     const equityArg = args.get("equity");
+    const styleArg = args.get("style");
+    const style: SignalStyle = styleArg === "pa" ? "pa" : "ict";
     const res = await runBacktest({
       dataFile,
       stride: typeof strideArg === "string" ? Number(strideArg) : 10,
       start: typeof startArg === "string" ? Number(startArg) : 120,
       equity: typeof equityArg === "string" ? Number(equityArg) : 100_000,
+      style,
       persist: args.get("persist") === true,
     });
-    console.log(`=== 自进化研究回测（${res.symbol} ${res.timeframe}，AI 模式: ${res.llmMode}）===`);
+    console.log(`=== 自进化研究回测（${res.symbol} ${res.timeframe}，风格: ${res.style}，AI 模式: ${res.llmMode}）===`);
     console.log(`K线 ${res.bars} 根 / 分析 ${res.analysisRounds} 轮 / 挂单 ${res.orders} / 平仓 ${res.trades}`);
     console.log(`胜率 ${(res.winRate * 100).toFixed(1)}% / 累计 ${res.totalR.toFixed(2)}R / 均 ${res.avgR.toFixed(2)}R / 最大回撤 ${res.maxDrawdownR.toFixed(2)}R`);
     console.log(`权益 ${res.initialEquity} → ${res.finalEquity}（${res.returnPct >= 0 ? "+" : ""}${res.returnPct}%）`);
@@ -311,16 +319,19 @@ async function main(): Promise<void> {
     });
     const atr = calcAtr(window);
     const params = defaultParams(Math.floor(window[window.length - 1].time));
-    const candidate = buildCandidate(report, params, atr);
+    const styleArg = args.get("style");
+    const style: SignalStyle = styleArg === "pa" ? "pa" : "ict";
+    const candidate = buildCandidate(report, params, atr, style, window);
     const cards = loadCards();
     const cycle = cycleFromReport(report);
     const decision = await decideWithAi(report, candidate, params, cards, cycle);
     const ctx = summarizeReport(report, atr);
-    console.log(`=== ${data.symbol} ${data.timeframe} 分析（最后 K 线 ${bjTime(ctx.recentBars[ctx.recentBars.length - 1].time)} 北京时间）===`);
+    console.log(`=== ${data.symbol} ${data.timeframe} 分析（风格: ${style}，最后 K 线 ${bjTime(ctx.recentBars[ctx.recentBars.length - 1].time)} 北京时间）===`);
     console.log(`现价 ${ctx.price} / ATR ${atr.toFixed(2)} / 结构 ${ctx.structureBias}(${ctx.structurePhase}, ${ctx.structureConfidence.toFixed(2)})`);
     console.log(`日线 ${ctx.dailyBias} / PD ${ctx.pdBias} / SMT ${ctx.smt} / 时段 ${ctx.sessionState}`);
     console.log(`叙事: ${ctx.narrative}`);
-    console.log(`候选: ${candidate ? `${candidate.kind} ${candidate.side} ${candidate.setup} entry=${candidate.entry.toFixed(2)} sl=${candidate.sl.toFixed(2)} tp1=${candidate.tp1.toFixed(2)} tp2=${candidate.tp2.toFixed(2)} score=${candidate.score.toFixed(2)}` : "无"}`);
+    console.log(`候选: ${candidate ? `${candidate.kind} ${candidate.side} ${candidate.setup} entry=${candidate.entry.toFixed(2)} sl=${candidate.sl.toFixed(2)} tp1=${candidate.tp1.toFixed(2)} tp2=${candidate.tp2.toFixed(2)} score=${candidate.score.toFixed(2)} | ${candidate.reason}` : "无（等待扫荡后回踩 OB）"}`);
+    if (candidate) console.log(`证据: ${candidate.evidence.join(" | ")}`);
     console.log(`AI[${decision.source}]: ${decision.verdict} / ${decision.marketState} — ${decision.reason}`);
     return;
   }

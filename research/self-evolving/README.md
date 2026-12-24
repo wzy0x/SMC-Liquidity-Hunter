@@ -1,14 +1,31 @@
 # AI 分析自进化交易系统（研究分支）
 
 分支 `research/self-evolving-trader`：把 [wtiaw/self-evolving-trader](https://github.com/wtiaw/self-evolving-trader) 的闭环思路接入本仓库的 SMC/ICT 引擎。
-只借鉴架构思想，不拷贝其 Rust 代码；分析依据由参考项目的 EMA20 回踩/突破替换为 `artifacts/api-server/src/lib/smc` 的 BOS/CHoCH、OB、FVG、流动性扫荡、PD Array、日线偏好与 SMT。
+只借鉴架构思想，不拷贝其 Rust 代码。策略逻辑分两个文件严格隔离：
+
+- `ict.ts`：**用户自己的 ICT 做单规则**（默认启用，见下节）
+- `pa.ts`：参考项目自带的 PA 风格逻辑（EMA20 回踩 / 前高低突破），仅作对照基线
+
+## 你的 ICT 做单规则（`ict.ts`）
+
+两条规则共用核心：**先获取流动性（sweep），再把「获取流动性的那一段」定义为 OB，等价格回踩进 OB 才入场**，不追扫荡 K 线。机构对 `report` 的 BOS/CHoCH、日线偏好、PD、SMT 只做共振加分；OB 区间由已收盘 K 线路径独立推导（引擎的 `analyzeOrderBlocks` 要求 FVG 共振，不等于「扫荡那一段」）。
+
+| 规则 | 触发路径 | OB 定义 |
+|---|---|---|
+| `ict_sweep_retrace` | 扫荡流动性后快速反转离开 → 等回踩 | 扫荡段 `[扫荡最低点, 扫荡 K 线 open]`（做多；做空对称） |
+| `ict_sweep_consolidate_reverse` | 扫荡后未快速反转，回到流动性处继续震荡 → 再次突破（二次扫荡）后立刻反转 → 等回调 | 二次扫荡段 `[二次扫荡最低点, 二次扫荡 K 线 open]` |
+
+- 扫荡用影线刺穿判断（与 `liquidity.ts` 一致）；快速反转要求实体 ≥ 0.8 ATR 且收盘收复扫荡 K 线开盘。
+- 回踩窗口与阈值集中在 `ICT_RULES`，可按品种/周期调整；已回踩但价格远离 OB（> 1.5 ATR）视为错过，不追单。
+- 结构止损放 OB 远端外侧，过窄时放宽到 ATR 比例；最终几何、手续费与仓位仍由 `risk.ts` 决定。
 
 ## 闭环
 
 ```
 已收盘 K 线（币安 USDT-M 永续，本地静态快照）
-    ↓  buildReport()                      现有 SMC/ICT 引擎
-SMC 报告 → 脚本候选交易（OB/FVG 回踩、扫荡反转、结构延续）
+    ↓  buildReport()                      现有 SMC/ICT 引擎（结构 / 偏好 / 共振）
+    ↓  ict.ts（默认）或 pa.ts（对照）       脚本候选交易
+SMC 报告 + 风格候选 → 候选交易
     ↓  decideWithAi()                     OpenAI 兼容接口 / 离线启发式
 AI 判断市场状态、放行或否决候选、提交有界 StrategyPatch
     ↓  applyStrategyPatch()               范围 clamp + TP2 几何修正 + version 自增 + TTL
@@ -23,7 +40,7 @@ AI 判断市场状态、放行或否决候选、提交有界 StrategyPatch
 
 | 参考项目机制 | 本分支实现 |
 |---|---|
-| 脚本生成候选、AI 判断市场状态 | `signals.ts` 从 SMC 报告生成候选；`llm.ts` 返回 `marketState / verdict / strategy` |
+| 脚本生成候选、AI 判断市场状态 | `signals.ts` 按风格分派到 `ict.ts`（用户规则）或 `pa.ts`（基线）；`llm.ts` 返回 `marketState / verdict / strategy` |
 | 有版本、有 TTL 的 `StrategyParams` + 范围 clamp | `strategy.ts`，仅行为参数变化才递增 `version`，过期信号不进订单 |
 | 确定性风控先于 AI、AI 无法绕过 | `risk.ts`：入场几何、0.3–6 ATR 止损、手续费占比、净盈亏比、风险预算、杠杆、集中度 |
 | 多市场模拟盘、保护单、恢复对账 | `broker.ts`：本地 jsonl/json 账本、TP1 减仓保本、信号键幂等去重，不连接实盘 |
@@ -34,9 +51,10 @@ AI 判断市场状态、放行或否决候选、提交有界 StrategyPatch
 ## 快速开始
 
 ```bash
-pnpm run research:test                         # 7 项核心不变量自测（离线）
-pnpm run research:analyze                      # 对最新 500 根 5m K 线跑一次分析
-pnpm run research:backtest -- --stride 10      # 顺序重放 499 根 K 线，跑完整闭环
+pnpm run research:test                         # 10 项核心不变量自测（含 ICT 两条规则合成用例）
+pnpm run research:analyze                      # 对最新 500 根 5m K 线跑一次分析（默认 ICT）
+pnpm run research:backtest -- --stride 10      # 顺序重放 499 根 K 线，跑 ICT 闭环
+pnpm run research:backtest -- --style pa       # 切到参考项目 PA 基线做对照
 pnpm run research:backtest -- --persist        # 持久化模拟账本与经验卡到本机
 pnpm run research:status                       # 查看本机账本与经验统计
 ```
@@ -69,7 +87,9 @@ export SELF_EVOLVING_LLM_KEY="your-key"
 research/self-evolving/
   types.ts       数据契约
   strategy.ts    有界可版本化策略参数
-  signals.ts     SMC → 候选交易 + AI 压缩上下文
+  ict.ts         用户 ICT 规则（扫流动性 → 回踩扫荡段 OB）
+  pa.ts          参考项目 PA 基线（EMA20 回踩 / 前高低突破）
+  signals.ts     风格分派入口 + AI 压缩上下文
   risk.ts        ATR、订单几何、成本与动态定仓
   llm.ts         OpenAI 兼容客户端 + 启发式回退
   broker.ts      模拟盘账本、保护单状态机、幂等对账

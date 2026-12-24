@@ -11,6 +11,8 @@ import { createAccount, signalKey, stepAccount } from "./broker.js";
 import { decideWithAi } from "./llm.js";
 import { calcAtr, DEFAULT_RISK_LIMITS, validateAndSize } from "./risk.js";
 import { reviewToStrategyPatch, reviewTrade } from "./review.js";
+import { detectIctSetup } from "./ict.js";
+import { buildPaCandidate } from "./pa.js";
 import { buildCandidate } from "./signals.js";
 import { applyStrategyPatch, defaultParams, isStrategyActive, PARAM_BOUNDS } from "./strategy.js";
 import type { Candidate, ClosedTrade, StrategyPatch } from "./types.js";
@@ -142,52 +144,116 @@ async function main(): Promise<void> {
     assert.equal(decision.source, "heuristic");
   });
 
-  await check("本地静态数据离线跑通完整自进化回测闭环", async () => {
-    const dataPath = path.resolve(process.cwd(), "ict-visualizer", "data", "BTCUSDT-5m.json");
-    const res = await runBacktest({ dataFile: dataPath, stride: 25, start: 120, equity: 10_000 });
-    assert.equal(res.symbol, "BTCUSDT");
-    assert.ok(res.analysisRounds > 0);
-    assert.ok(res.paramsVersion >= 1);
-    assert.ok(Number.isFinite(res.finalEquity) && res.finalEquity > 0);
-    assert.ok(res.cards === res.trades);
-    assert.ok(res.llmMode === "heuristic" || res.llmMode === "llm");
-    console.log(`    回测摘要: ${res.analysisRounds} 轮 / ${res.trades} 笔 / ${res.totalR}R / 参数 v${res.paramsVersion} / 经验卡 ${res.cards}`);
+  // ── 合成 K 线：验证用户两条 ICT 规则（不依赖真实行情） ──────────────────
+  const base: Candle[] = [];
+  for (let i = 0; i < 30; i++) {
+    base.push({ time: NOW + i * 300, open: 100, high: 100.4, low: 99.6, close: 100, volume: 10 });
+  }
+  base.push({ time: NOW + 30 * 300, open: 100, high: 100.4, low: 98.5, close: 99.2, volume: 10 }); // SSL 池
+  base.push({ time: NOW + 31 * 300, open: 99.2, high: 100.6, low: 99.5, close: 100.4, volume: 10 });
+  base.push({ time: NOW + 32 * 300, open: 100.4, high: 100.8, low: 100.0, close: 100.5, volume: 10 });
+  const synth = (tail: Array<[number, number, number, number]>): Candle[] => [
+    ...base,
+    ...tail.map(([o, h, l, c], idx) => ({
+      time: NOW + (33 + idx) * 300, open: o, high: h, low: l, close: c, volume: 12,
+    })),
+  ];
+  const params = applyStrategyPatch(defaultParams(NOW), { validSeconds: 1800 }, NOW, "ai", "test");
+
+  await check("ICT 规则 1：扫流动性后快速反转，等回踩扫荡段 OB 才入场", () => {
+    const candles = synth([
+      [100.5, 100.8, 97.0, 97.3],    // K33 扫 SSL 98.5
+      [97.3, 101.5, 97.2, 101.0],   // K34 强反转
+      [101.0, 101.2, 98.0, 98.8],   // K35 回踩 OB [97.0, 100.5]
+    ]);
+    const atr = calcAtr(candles);
+    const det = detectIctSetup(candles, "5m", atr);
+    assert.equal(det.state, "retraced");
+    assert.equal(det.setup?.rule, "ict_sweep_retrace");
+    assert.equal(det.setup?.side, "long");
+    assert.ok(Math.abs((det.setup?.bottom ?? 0) - 97.0) < 1e-6);
+    assert.ok(Math.abs((det.setup?.top ?? 0) - 100.5) < 1e-6);
+    const cand = buildCandidate(
+      { candles, currentPrice: candles[candles.length - 1].close, timeframe: "5m" } as never,
+      params, atr, "ict", candles,
+    );
+    assert.ok(cand !== null);
+    assert.equal(cand.setup, "ict_sweep_retrace");
+    assert.equal(cand.side, "long");
+    assert.equal(cand.kind, "limit");
+    assert.ok(cand.sl < cand.entry && cand.entry < cand.tp1 && cand.tp1 < cand.tp2);
   });
 
-  await check("ATR 与候选构建在真实 SMC 报告上可运行", () => {
+  await check("ICT 规则 2：扫后回池震荡→二次突破→立刻反转，取二次扫荡段 OB 回调入场", () => {
+    const candles = synth([
+      [100.5, 100.8, 97.0, 97.3],   // K33 首次扫 SSL
+      [97.3, 98.6, 97.1, 98.4],     // K34 回到流动性处震荡
+      [98.4, 98.8, 97.8, 98.3],     // K35 震荡
+      [98.3, 98.7, 97.5, 98.2],     // K36 震荡
+      [98.2, 98.6, 96.5, 96.8],     // K37 二次突破（获取流动性那一段）
+      [96.8, 100.8, 96.7, 100.4],   // K38 立刻反转
+      [100.4, 100.6, 97.5, 98.0],   // K39 回踩 OB [96.5, 98.2]
+    ]);
+    const atr = calcAtr(candles);
+    const det = detectIctSetup(candles, "5m", atr);
+    assert.equal(det.state, "retraced");
+    assert.equal(det.setup?.rule, "ict_sweep_consolidate_reverse");
+    assert.equal(det.setup?.breakIndex, 37);
+    assert.ok(Math.abs((det.setup?.bottom ?? 0) - 96.5) < 1e-6);
+    assert.ok(Math.abs((det.setup?.top ?? 0) - 98.2) < 1e-6);
+    const cand = buildCandidate(
+      { candles, currentPrice: candles[candles.length - 1].close, timeframe: "5m" } as never,
+      params, atr, "ict", candles,
+    );
+    assert.ok(cand !== null);
+    assert.equal(cand.setup, "ict_sweep_consolidate_reverse");
+  });
+
+  await check("ICT 扫荡后未回踩 OB 时保持等待，不追单", () => {
+    const candles = synth([
+      [100.5, 100.8, 97.0, 97.3],
+      [97.3, 101.5, 97.2, 101.0],
+    ]);
+    const atr = calcAtr(candles);
+    const det = detectIctSetup(candles, "5m", atr);
+    assert.equal(det.state, "waiting_retrace");
+    const cand = buildCandidate(
+      { candles, currentPrice: candles[candles.length - 1].close, timeframe: "5m" } as never,
+      params, atr, "ict", candles,
+    );
+    assert.equal(cand, null);
+  });
+
+  await check("PA 基线独立保留，不产出 ICT setup", () => {
     const dataPath = path.resolve(process.cwd(), "ict-visualizer", "data", "BTCUSDT-5m.json");
     const data = JSON.parse(fs.readFileSync(dataPath, "utf8")) as { candles: Candle[] };
-    const candles = data.candles.slice(-200);
+    const candles = data.candles.slice(-100);
     const atr = calcAtr(candles);
-    assert.ok(atr > 0);
-    const params = applyStrategyPatch(defaultParams(NOW), { validSeconds: 1800 }, NOW, "ai", "test");
-    const candidate = buildCandidate(
-      {
-        symbol: "BTCUSDT", market: "crypto", timeframe: "5m",
-        currentPrice: candles[candles.length - 1].close, generatedAt: NOW, candles,
-        structure: {
-          trend: "bullish", bias: "bullish", confidence: 0.8, pivots: [],
-          breaks: [{ index: 180, price: 100, type: "BOS", direction: "bullish", time: NOW }],
-          phase: "continuation", narrative: "test", evidence: [],
-        },
-        liquidity: { pools: [], nearestBSL: null, nearestSSL: null },
-        orderBlocks: [{
-          type: "bullish", proximal: candles[candles.length - 1].close * 0.999,
-          distal: candles[candles.length - 1].close * 0.995,
-          time: NOW, index: 190, valid: true, isMitigated: false, isBreaker: false,
-          strength: 0.8, hasFvg: true, confidence: 0.8, confidenceFactors: ["test"],
-        }],
-        fvg: [],
-        pdArray: { currentBias: "discount", zones: [], dealingRange: { high: 200, low: 100, timeframe: "5m" }, equilibrium: 150 },
-        dailyBias: { bias: "bullish", strength: 0.8, consecutiveDays: 2, referencedSwing: "HH", evidence: [] },
-        smt: { detected: false, type: null, confidence: 0, time: null, primarySymbol: "BTCUSDT", correlatedSymbol: null },
-        draw: [], trendlines: [], narrative: "test", sessionState: "test",
-      },
-      params, atr,
-    );
-    assert.ok(candidate !== null);
-    assert.equal(candidate.side, "long");
-    assert.ok(candidate.sl < candidate.entry && candidate.entry < candidate.tp1 && candidate.tp1 < candidate.tp2);
+    const report = {
+      symbol: "BTCUSDT", market: "crypto", timeframe: "5m",
+      currentPrice: candles[candles.length - 1].close, generatedAt: NOW, candles,
+      structure: { bias: "neutral", trend: "ranging", confidence: 0.5, pivots: [], breaks: [], phase: "unknown", narrative: "", evidence: [] },
+      dailyBias: { bias: "neutral", strength: 0, consecutiveDays: 0, referencedSwing: null, evidence: [] },
+      pdArray: { currentBias: "equilibrium", zones: [], dealingRange: { high: 0, low: 0, timeframe: "5m" }, equilibrium: 0 },
+      smt: { detected: false, type: null, confidence: 0, time: null, primarySymbol: "BTCUSDT", correlatedSymbol: null },
+    } as never;
+    const pa = buildPaCandidate(report, params, atr);
+    if (pa) assert.ok(pa.setup.startsWith("pa_"));
+    const ict = buildCandidate(report, params, atr, "pa", candles);
+    assert.equal(ict?.setup.startsWith("ict_"), false);
+  });
+
+  await check("本地静态数据离线跑通 ICT / PA 双风格闭环", async () => {
+    const dataPath = path.resolve(process.cwd(), "ict-visualizer", "data", "BTCUSDT-5m.json");
+    const ictRes = await runBacktest({ dataFile: dataPath, stride: 10, start: 120, equity: 100_000 });
+    const paRes = await runBacktest({ dataFile: dataPath, stride: 10, start: 120, equity: 100_000, style: "pa" });
+    assert.equal(ictRes.style, "ict");
+    assert.equal(paRes.style, "pa");
+    assert.equal(ictRes.symbol, "BTCUSDT");
+    assert.ok(ictRes.analysisRounds > 0 && paRes.analysisRounds > 0);
+    assert.ok(ictRes.paramsVersion >= 1 && paRes.paramsVersion >= 1);
+    assert.ok(ictRes.cards === ictRes.trades && paRes.cards === paRes.trades);
+    console.log(`    ICT: ${ictRes.trades} 笔 / ${ictRes.totalR}R / v${ictRes.paramsVersion}；PA: ${paRes.trades} 笔 / ${paRes.totalR}R / v${paRes.paramsVersion}`);
   });
 
   console.log(`=== 全部 ${passed} 项通过 ===`);
