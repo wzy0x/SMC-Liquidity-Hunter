@@ -8,14 +8,15 @@ import os from "node:os";
 import path from "node:path";
 import { appendCard, experienceSummary, loadCards, promptExamples } from "./cards.js";
 import { createAccount, signalKey, stepAccount } from "./broker.js";
-import { decideWithAi } from "./llm.js";
+import { analyzeWithAi, buildAnalysisPrompt, validateAiOrder } from "./llm.js";
 import { calcAtr, DEFAULT_RISK_LIMITS, validateAndSize } from "./risk.js";
 import { reviewToStrategyPatch, reviewTrade } from "./review.js";
 import { detectIctSetup } from "./ict.js";
 import { buildPaCandidate } from "./pa.js";
 import { buildCandidate } from "./signals.js";
 import { applyStrategyPatch, defaultParams, isStrategyActive, PARAM_BOUNDS } from "./strategy.js";
-import type { Candidate, ClosedTrade, StrategyPatch } from "./types.js";
+import type { AiOrderPlan, Candidate, ClosedTrade, StrategyPatch } from "./types.js";
+import type { SmcReport } from "../../artifacts/api-server/src/lib/smc/types.js";
 import { runBacktest } from "./runner.js";
 import type { Candle } from "../../artifacts/api-server/src/lib/smc/types.js";
 
@@ -165,7 +166,7 @@ async function main(): Promise<void> {
       side: "long", setup: "ob_retest", entry: 100, exit: r > 0 ? 102 : 98, qty: 1,
       outcome: r > 0 ? "tp1" : "sl", r, creditR: r, costR: 0.02,
       openedAt: NOW + i * 300, closedAt: NOW + i * 300 + 120,
-      paramsVersion: 1, decisionReason: "test", cycle: "震荡区间",
+      paramsVersion: 1, decisionReason: "test", evidence: ["test"], cycle: "震荡区间",
     });
     const cards = [1, 2, 3, 4].map((i) => reviewTrade(mkTrade(i % 2 === 0 ? -1.2 : 2.0, i)));
     for (const c of cards) appendCard(c, dir);
@@ -183,26 +184,48 @@ async function main(): Promise<void> {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  await check("AI 启发式决策在无候选时保持 wait，不绕过风控", async () => {
+  await check("AI 主导分析：无结构时 hold，AI 直接给订单参数且被拒不回退脚本", async () => {
     const params = applyStrategyPatch(defaultParams(NOW), { validSeconds: 1800 }, NOW, "ai", "test");
-    const decision = await decideWithAi(
-      {
-        symbol: "BTCUSDT", market: "crypto", timeframe: "5m", currentPrice: 100, generatedAt: NOW,
-        candles: [], structure: {
-          trend: "ranging", bias: "neutral", confidence: 0.3, pivots: [], breaks: [],
-          phase: "accumulation", narrative: "test", evidence: [],
-        },
-        liquidity: { pools: [], nearestBSL: null, nearestSSL: null },
-        orderBlocks: [], fvg: [],
-        pdArray: { currentBias: "equilibrium", zones: [], dealingRange: { high: 100, low: 90, timeframe: "5m" }, equilibrium: 95 },
-        dailyBias: { bias: "neutral", strength: 0, consecutiveDays: 0, referencedSwing: null, evidence: [] },
-        smt: { detected: false, type: null, confidence: 0, time: null, primarySymbol: "BTCUSDT", correlatedSymbol: null },
-        draw: [], trendlines: [], narrative: "test", sessionState: "test",
+    const report = {
+      symbol: "BTCUSDT", market: "crypto", timeframe: "5m", currentPrice: 100, generatedAt: NOW,
+      candles: [{ time: NOW, open: 100, high: 100.4, low: 99.6, close: 100, volume: 10 }],
+      structure: {
+        trend: "ranging", bias: "neutral", confidence: 0.3, pivots: [], breaks: [],
+        phase: "accumulation", narrative: "test", evidence: [],
       },
-      null, params, [], "震荡区间", null,
-    );
-    assert.equal(decision.verdict, "wait");
-    assert.equal(decision.source, "heuristic");
+      liquidity: { pools: [], nearestBSL: null, nearestSSL: null },
+      orderBlocks: [], fvg: [],
+      pdArray: { currentBias: "equilibrium", zones: [], dealingRange: { high: 100, low: 90, timeframe: "5m" }, equilibrium: 95 },
+      dailyBias: { bias: "neutral", strength: 0, consecutiveDays: 0, referencedSwing: null, evidence: [] },
+      smt: { detected: false, type: null, confidence: 0, time: null, primarySymbol: "BTCUSDT", correlatedSymbol: null },
+      draw: [], trendlines: [], narrative: "test", sessionState: "test",
+    } as SmcReport;
+
+    const empty = await analyzeWithAi({
+      report, atr: 1.5, style: "ict", structureEvidence: "【ICT】无结构",
+      fallbackCandidate: null, cards: [], cycle: "震荡区间", params, cfg: null,
+    });
+    assert.equal(empty.action, "hold");
+    assert.equal(empty.order, null);
+    assert.equal(empty.source, "offline_stub");
+
+    const prompt = buildAnalysisPrompt(report, 1.5, "ict", "【ICT】OB 97..100", [], "震荡区间", params);
+    assert.ok(prompt.includes("100.00,100.40,99.60,100.00"));
+    assert.ok(prompt.includes("【ICT】OB 97..100"));
+    assert.ok(prompt.includes("place_market|place_stop|place_limit"));
+
+    const order: AiOrderPlan = {
+      action: "place_limit", setupType: "ict_sweep_retrace", side: "long",
+      entry: 100, sl: 98, tp1: 102.4, tp2: 104.4,
+      reason: "AI 判断扫荡后回踩 OB", cycle: "震荡区间", source: "llm",
+    };
+    const ok = validateAiOrder(order, 101, 1.5, params, [], DEFAULT_RISK_LIMITS, NOW);
+    assert.equal(ok.ok, true);
+    assert.ok(ok.candidate && ok.candidate.entry === 100);
+    // AI 给价但几何非法 → 拦截，不回退脚本候选
+    const bad = validateAiOrder({ ...order, sl: 101 }, 101, 1.5, params, [], DEFAULT_RISK_LIMITS, NOW);
+    assert.equal(bad.ok, false);
+    assert.equal(bad.candidate, undefined);
   });
 
   // ── 合成 K 线：验证用户两条 ICT 规则（不依赖真实行情） ──────────────────

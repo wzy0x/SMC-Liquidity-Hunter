@@ -31,13 +31,15 @@ import {
   saveAccount,
   stepAccount,
 } from "./broker.js";
-import { decideWithAi, loadLlmConfig } from "./llm.js";
+import { analyzeWithAi, loadLlmConfig, validateAiOrder } from "./llm.js";
+import { describeIctContext } from "./ict.js";
+import { describePaContext } from "./pa.js";
 import { calcAtr, DEFAULT_RISK_LIMITS } from "./risk.js";
 import { reviewToStrategyPatch, reviewTrade } from "./review.js";
-import { buildCandidate, summarizeReport } from "./signals.js";
+import { summarizeReport } from "./signals.js";
 import { applyStrategyPatch, defaultParams } from "./strategy.js";
 import type {
-  AiDecision,
+  AiAnalysis,
   Candidate,
   ExperienceCard,
   PaperAccount,
@@ -135,10 +137,11 @@ export interface BacktestResult {
   cards: number;
   experience: ReturnType<typeof experienceSummary>;
   tokenUsage: TokenUsage;
-  llmMode: "llm" | "heuristic";
+  llmMode: "llm" | "offline_stub";
   riskRejections: Record<string, number>;
+  aiOrderRejections: Record<string, number>;
   paramEvolution: Array<{ version: number; source: string; reason: string; risk: number; minConf: number }>;
-  lastDecision: AiDecision | null;
+  lastAnalysis: AiAnalysis | null;
 }
 
 /** 顺序重放已收盘 K 线，跑完整自进化闭环 */
@@ -159,14 +162,14 @@ export async function runBacktest(options: BacktestOptions = {}): Promise<Backte
   const llmCfg = loadLlmConfig();
   const style: SignalStyle = options.style ?? "ict";
 
-  const limits = { ...DEFAULT_RISK_LIMITS, equity };
   const paramEvolution: BacktestResult["paramEvolution"] = [];
   let lastVersion = params.version;
   let analysisRounds = 0;
   let totalR = 0;
   let maxDrawdownR = 0;
-  let lastDecision: AiDecision | null = null;
+  let lastAnalysis: AiAnalysis | null = null;
   const riskRejections: Record<string, number> = {};
+  const aiOrderRejections: Record<string, number> = {};
 
   let lastBehavior = "";
   const trackParams = () => {
@@ -192,6 +195,8 @@ export async function runBacktest(options: BacktestOptions = {}): Promise<Backte
   for (let i = start; i + 1 < data.candles.length; i++) {
     const bar = data.candles[i];
     const barSec = Math.floor(bar.time);
+    const liveEquity = accountEquity(account, bar.close);
+    const limits = { ...DEFAULT_RISK_LIMITS, equity: liveEquity };
     const isAnalysisBar = (i - start) % stride === 0;
     let candidate: Candidate | null = null;
     let decisionReason = "持仓保护单推进";
@@ -205,20 +210,36 @@ export async function runBacktest(options: BacktestOptions = {}): Promise<Backte
       atr = calcAtr(window);
       lastCycle = cycleFromReport(report);
 
-      // 1) 脚本候选 → 2) AI 判断 → 3) 有界参数更新 → 4) 用新参数重算候选
-      candidate = buildCandidate(report, params, atr, style, window);
-      const decision = await decideWithAi(report, candidate, params, cards, lastCycle, llmCfg);
-      lastDecision = decision;
-      decisionReason = decision.reason;
+      // 1) 代码提供 ICT / PA 结构事实 → 2) AI 主导分析并直接给出订单参数 → 3) 有界参数更新
+      const ictCtx = style === "ict" ? describeIctContext(window, data.timeframe, params, atr, report) : null;
+      const paCtx = style === "pa" ? describePaContext(report, params, atr) : null;
+      const structureEvidence = style === "ict" ? (ictCtx?.text ?? "") : (paCtx?.text ?? "");
+      const ref = style === "ict" ? (ictCtx?.reference ?? null) : (paCtx?.reference ?? null);
+      const analysis = await analyzeWithAi({
+        report, atr, style, structureEvidence,
+        fallbackCandidate: ref, // 仅用于离线分析桩，不替 AI 下单
+        cards, cycle: lastCycle, params, cfg: llmCfg,
+      });
+      lastAnalysis = analysis;
+      decisionReason = analysis.reason;
       analysisRounds++;
-      if (decision.usage) {
-        account.tokenUsage.promptTokens += decision.usage.promptTokens;
-        account.tokenUsage.completionTokens += decision.usage.completionTokens;
-        account.tokenUsage.totalTokens += decision.usage.totalTokens;
+      if (analysis.usage) {
+        account.tokenUsage.promptTokens += analysis.usage.promptTokens;
+        account.tokenUsage.completionTokens += analysis.usage.completionTokens;
+        account.tokenUsage.totalTokens += analysis.usage.totalTokens;
       }
-      params = applyStrategyPatch(params, decision.strategy, barSec, "ai", decision.reason);
+      params = applyStrategyPatch(params, analysis.strategy, barSec, "ai", analysis.reason);
       trackParams();
-      candidate = decision.verdict === "approve" ? buildCandidate(report, params, atr, style, window) : null;
+
+      // 4) AI 直接给出订单参数 → 校验；AI 给价被拒则不下单，不回退脚本候选
+      if (liveEquity > 0 && analysis.order) {
+        const checked = validateAiOrder(analysis.order, bar.close, atr, params, account.positions, limits, barSec, barSec);
+        if (!checked.ok || !checked.candidate) {
+          aiOrderRejections[checked.reason] = (aiOrderRejections[checked.reason] ?? 0) + 1;
+        } else {
+          candidate = checked.candidate;
+        }
+      }
     }
 
     // 5) 确定性风控 + 模拟盘推进
@@ -234,7 +255,7 @@ export async function runBacktest(options: BacktestOptions = {}): Promise<Backte
       cycle: lastCycle,
       limits,
       nowSec: barSec,
-      allowNewOrder: isAnalysisBar,
+      allowNewOrder: isAnalysisBar && liveEquity > 0,
     });
 
     for (const rej of out.riskRejections) {
@@ -289,10 +310,11 @@ export async function runBacktest(options: BacktestOptions = {}): Promise<Backte
     cards: cards.length,
     experience: experienceSummary(cards),
     tokenUsage: account.tokenUsage,
-    llmMode: llmCfg ? "llm" : "heuristic",
+    llmMode: llmCfg ? "llm" : "offline_stub",
     riskRejections,
+    aiOrderRejections,
     paramEvolution,
-    lastDecision,
+    lastAnalysis,
   };
 }
 
@@ -343,14 +365,31 @@ async function main(): Promise<void> {
     if (Object.keys(groupedRejections).length > 0) {
       console.log("风控拒绝分布:", JSON.stringify(groupedRejections));
     }
+    const groupedAiRejections: Record<string, number> = {};
+    for (const [reason, count] of Object.entries(res.aiOrderRejections)) {
+      const key = reason.includes("手续费") ? "手续费占风险超限"
+        : reason.includes("集中度") ? "超出单标的集中度"
+        : reason.includes("杠杆") ? "超出最大杠杆"
+        : reason.includes("离现价") || reason.includes("偏离现价") ? "入场价离现价超限"
+        : reason.includes("止损距离") ? "止损距离超限"
+        : reason;
+      groupedAiRejections[key] = (groupedAiRejections[key] ?? 0) + count;
+    }
+    if (Object.keys(groupedAiRejections).length > 0) {
+      console.log("AI 订单参数校验拒绝:", JSON.stringify(groupedAiRejections));
+    }
     if (res.paramEvolution.length > 0) {
       console.log("参数演化轨迹（北京时间）:");
       for (const e of res.paramEvolution.slice(-10)) {
         console.log(`  v${e.version} [${e.source}] risk=${e.risk} minConf=${e.minConf} — ${e.reason}`);
       }
     }
-    if (res.lastDecision) {
-      console.log(`末轮 AI: ${res.lastDecision.verdict} / ${res.lastDecision.marketState} — ${res.lastDecision.reason}`);
+    if (res.lastAnalysis) {
+      const o = res.lastAnalysis.order;
+      console.log(`末轮 AI[${res.lastAnalysis.source}]: ${res.lastAnalysis.action} — ${res.lastAnalysis.reason}`);
+      if (o) {
+        console.log(`  AI 订单参数: ${o.action} ${o.side} ${o.setupType} entry=${o.entry.toFixed(2)} sl=${o.sl.toFixed(2)} tp1=${o.tp1.toFixed(2)} tp2=${o.tp2.toFixed(2)}`);
+      }
     }
     return;
   }
@@ -366,18 +405,27 @@ async function main(): Promise<void> {
     const params = defaultParams(Math.floor(window[window.length - 1].time));
     const styleArg = args.get("style");
     const style: SignalStyle = styleArg === "pa" ? "pa" : "ict";
-    const candidate = buildCandidate(report, params, atr, style, window);
+    const ictCtx = style === "ict" ? describeIctContext(window, data.timeframe, params, atr, report) : null;
+    const paCtx = style === "pa" ? describePaContext(report, params, atr) : null;
+    const structureEvidence = style === "ict" ? (ictCtx?.text ?? "") : (paCtx?.text ?? "");
+    const ref = style === "ict" ? (ictCtx?.reference ?? null) : (paCtx?.reference ?? null);
     const cards = loadCards();
     const cycle = cycleFromReport(report);
-    const decision = await decideWithAi(report, candidate, params, cards, cycle);
+    const analysis = await analyzeWithAi({
+      report, atr, style, structureEvidence,
+      fallbackCandidate: ref, cards, cycle, params,
+    });
     const ctx = summarizeReport(report, atr);
     console.log(`=== ${data.symbol} ${data.timeframe} 分析（风格: ${style}，最后 K 线 ${bjTime(ctx.recentBars[ctx.recentBars.length - 1].time)} 北京时间）===`);
     console.log(`现价 ${ctx.price} / ATR ${atr.toFixed(2)} / 结构 ${ctx.structureBias}(${ctx.structurePhase}, ${ctx.structureConfidence.toFixed(2)})`);
     console.log(`日线 ${ctx.dailyBias} / PD ${ctx.pdBias} / SMT ${ctx.smt} / 时段 ${ctx.sessionState}`);
     console.log(`叙事: ${ctx.narrative}`);
-    console.log(`候选: ${candidate ? `${candidate.kind} ${candidate.side} ${candidate.setup} entry=${candidate.entry.toFixed(2)} sl=${candidate.sl.toFixed(2)} tp1=${candidate.tp1.toFixed(2)} tp2=${candidate.tp2.toFixed(2)} score=${candidate.score.toFixed(2)} | ${candidate.reason}` : "无（等待扫荡后回踩 OB）"}`);
-    if (candidate) console.log(`证据: ${candidate.evidence.join(" | ")}`);
-    console.log(`AI[${decision.source}]: ${decision.verdict} / ${decision.marketState} — ${decision.reason}`);
+    console.log(`结构证据:\n${structureEvidence}`);
+    console.log(`AI[${analysis.source}]: ${analysis.action} — ${analysis.reason}`);
+    if (analysis.order) {
+      const o = analysis.order;
+      console.log(`AI 订单参数: ${o.action} ${o.side} ${o.setupType} entry=${o.entry.toFixed(2)} sl=${o.sl.toFixed(2)} tp1=${o.tp1.toFixed(2)} tp2=${o.tp2.toFixed(2)}`);
+    }
     return;
   }
 

@@ -28,6 +28,7 @@ export function reviewTrade(trade: ClosedTrade): ExperienceCard {
     costR: trade.costR,
     quality,
     reason: trade.decisionReason,
+    evidence: [trade.decisionReason, ...trade.evidence].filter(Boolean).slice(0, 6),
     zoneText: `${trade.setup} 入场 ${trade.entry.toFixed(2)}，方向 ${trade.side}`,
     after: `平仓 ${trade.exit.toFixed(2)}（${outcome}）`,
     decisionTime: trade.openedAt,

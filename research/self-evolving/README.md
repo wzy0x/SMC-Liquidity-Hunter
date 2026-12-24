@@ -1,10 +1,10 @@
 # AI 分析自进化交易系统（研究分支）
 
 分支 `research/self-evolving-trader`：把 [wtiaw/self-evolving-trader](https://github.com/wtiaw/self-evolving-trader) 的闭环思路接入本仓库的 SMC/ICT 引擎。
-只借鉴架构思想，不拷贝其 Rust 代码。策略逻辑分两个文件严格隔离：
+只借鉴架构思想，不拷贝其 Rust 代码。**AI 是分析决策主体，直接给出订单参数（action / side / entry / sl / tp1 / tp2），代码只提供结构证据、有界校验与执行。**
 
-- `ict.ts`：**用户自己的 ICT 做单规则**（默认启用，见下节）
-- `pa.ts`：参考项目自带的 PA 风格逻辑（EMA20 回踩 / 前高低突破），仅作对照基线
+- `ict.ts`：**用户自己的 ICT 规则扫描器**（默认启用），把扫荡池、OB 区间、规则 1/2 路径与回踩状态整理成证据喂给 AI
+- `pa.ts`：参考项目自带的 PA 风格上下文（EMA20 回踩 / 前高低突破），仅作对照基线
 
 ## 你的 ICT 做单规则（`ict.ts`）
 
@@ -23,16 +23,16 @@
 
 ```
 已收盘 K 线（币安 USDT-M 永续，本地静态快照）
-    ↓  buildReport()                      现有 SMC/ICT 引擎（结构 / 偏好 / 共振）
-    ↓  ict.ts（默认）或 pa.ts（对照）       脚本候选交易
-SMC 报告 + 风格候选 → 候选交易
-    ↓  decideWithAi()                     OpenAI 兼容接口 / 离线启发式
-AI 判断市场状态、放行或否决候选、提交有界 StrategyPatch
+    ↓  buildReport() + describeIctContext()/describePaContext()
+SMC 引擎摘要 + ICT 扫荡/OB/回踩结构证据（代码只提供事实）
+    ↓  analyzeWithAi()                    OpenAI 兼容接口 / 离线分析桩
+AI 自主分析并直接输出 JSON：action / side / entry / sl / tp1 / tp2 / setup_type / reason / strategy
     ↓  applyStrategyPatch()               范围 clamp + TP2 几何修正 + version 自增 + TTL
-用新参数重算候选（entry / SL / TP1 / TP2）
-    ↓  validateAndSize() + stepAccount()  确定性风控 + 本地模拟盘
+    ↓  validateAiOrder() + validateAndSize()
+AI 订单参数校验（AI 给价被拒则不下单，不回退脚本候选）+ 确定性风控 + 名义价值×0.04% 手续费
+    ↓  stepAccount()                      本地模拟盘
 挂单成交、TP1 减仓保本、TP2 / SL / 时间平仓
-    ↓  reviewTrade() + 经验卡             复盘对齐、按相关性与质量精选进下一轮 Prompt
+    ↓  reviewTrade() + 经验卡             复盘对齐、证据入卡、按相关性与质量精选进下一轮 Prompt
 下一版策略参数
 ```
 
@@ -40,18 +40,19 @@ AI 判断市场状态、放行或否决候选、提交有界 StrategyPatch
 
 | 参考项目机制 | 本分支实现 |
 |---|---|
-| 脚本生成候选、AI 判断市场状态 | `signals.ts` 按风格分派到 `ict.ts`（用户规则）或 `pa.ts`（基线）；`llm.ts` 返回 `marketState / verdict / strategy` |
-| 有版本、有 TTL 的 `StrategyParams` + 范围 clamp | `strategy.ts`，仅行为参数变化才递增 `version`，过期信号不进订单 |
-| 确定性风控先于 AI、AI 无法绕过 | `risk.ts`：入场几何、0.3–6 ATR 止损、手续费占比、净盈亏比、风险预算、杠杆、集中度；手续费按币安 0.04% 单边、**名义价值（本金 × 杠杆）× 0.04%** 计，开仓收一次、每次平仓按平仓名义价值各收一次 |
-| 多市场模拟盘、保护单、恢复对账 | `broker.ts`：本地 jsonl/json 账本、TP1 减仓保本、信号键幂等去重，不连接实盘 |
-| 自动复盘、经验卡、精选样本进 Prompt | `review.ts` + `cards.ts`：按周期/品种/质量相关性筛选、episode 去重、按 setup 汇总实绩 |
+| `build_prompt_with_stats`：20 根 K 线 + 经验统计 + 经验卡，AI 直接输出订单参数 | `llm.ts` 的 `buildAnalysisPrompt` / `analyzeWithAi`；ICT/PA 结构证据由 `describeIctContext` / `describePaContext` 提供，AI 自主决定 `hold` 或 `place_market / place_stop / place_limit` 与完整价格 |
+| `validate_ai_order`：AI 给价被拒则不下单，不回退脚本候选 | `validateAiOrder` 校验方向、入场偏移、0.3–6 ATR 止损、几何、费用与净盈亏比后交 `risk.ts` 定仓 |
+| 有版本、有 TTL 的 `StrategyParams` + 范围 clamp | `strategy.ts`，仅行为参数变化递增 `version`，过期信号不进订单 |
+| 手续费按名义价值计、确定性风控 | `risk.ts` + `broker.ts`：币安 0.04% 单边 × 名义价值（本金 × 杠杆）；风险预算、杠杆、集中度 |
+| 本地模拟盘、保护单、恢复对账 | `broker.ts`：本地 jsonl/json 账本、TP1 减仓保本、信号键幂等去重，不连接实盘 |
+| 自动复盘、经验卡、精选样本进 Prompt | `review.ts` + `cards.ts`：按周期/品种/质量相关性筛选、episode 去重、卡片携带 ICT 证据与 setup 实绩 |
 | 复盘形成下一版参数 | `reviewToStrategyPatch()`：负期望降风险、正期望恢复，再经 `strategy.ts` clamp |
-| Token 统计与成本控制 | `llm.ts` 只发送最近 20 根已收盘 K 线 + 压缩 SMC 摘要 + 精选经验卡；统计 prompt/completion/total |
+| Token 统计与成本控制 | 只发送最近 20 根已收盘 K 线 + 压缩结构证据 + 精选经验卡；统计 prompt/completion/total |
 
 ## 快速开始
 
 ```bash
-pnpm run research:test                         # 10 项核心不变量自测（含 ICT 两条规则合成用例）
+pnpm run research:test                         # 11 项核心不变量自测（含 AI 订单校验与 ICT 两条规则）
 pnpm run research:analyze                      # 对最新 500 根 5m K 线跑一次分析（默认 ICT）
 pnpm run research:backtest -- --stride 10      # 顺序重放 499 根 K 线，跑 ICT 闭环
 pnpm run research:backtest -- --style pa       # 切到参考项目 PA 基线做对照
@@ -66,7 +67,7 @@ pnpm run research:status                       # 查看本机账本与经验统�
 
 ### 接入真实 AI
 
-默认无模型配置时走 `heuristic` 决策，保证离线可复现闭环。配置后自动切换 `llm` 模式：
+默认无模型配置时走 `offline_stub`（离线分析桩：按 ICT/PA 结构证据模拟 AI 直接输出订单 JSON，用于跑通闭环与校验链路，不代表真实 AI 判断）。配置后自动切换 `llm` 模式，由真实模型自主分析入场：
 
 ```bash
 export SELF_EVOLVING_LLM_BASE="http://127.0.0.1:3425/v1"
@@ -75,7 +76,7 @@ export SELF_EVOLVING_LLM_KEY="your-key"
 ```
 
 也可写入本机 `.trader_data/model_cfg.json`（`{ "base": "...", "model": "...", "key": "..." }`），该目录已加入 `.gitignore`。
-请求失败或返回非 JSON 时自动回退启发式决策，不会中断回测。
+请求失败或返回非 JSON 时回退离线分析桩，不会中断回测。
 
 ## 边界
 
@@ -89,11 +90,11 @@ export SELF_EVOLVING_LLM_KEY="your-key"
 research/self-evolving/
   types.ts       数据契约
   strategy.ts    有界可版本化策略参数
-  ict.ts         用户 ICT 规则（扫流动性 → 回踩扫荡段 OB）
-  pa.ts          参考项目 PA 基线（EMA20 回踩 / 前高低突破）
-  signals.ts     风格分派入口 + AI 压缩上下文
+  ict.ts         用户 ICT 结构扫描器（扫荡/OB/回踩证据，供 AI 分析）
+  pa.ts          PA 基线上下文（EMA20 回踩 / 前高低突破）
+  signals.ts     AI 压缩上下文
   risk.ts        ATR、订单几何、成本与动态定仓
-  llm.ts         OpenAI 兼容客户端 + 启发式回退
+  llm.ts         AI 主导分析（Prompt 构建、订单参数解析与校验、离线分析桩）
   broker.ts      模拟盘账本、保护单状态机、幂等对账
   cards.ts       经验卡读写、相关性筛选、实绩统计
   review.ts      自动复盘与复盘调参

@@ -106,7 +106,8 @@ export function promptExamples(
   return samples
     .map((c, i) =>
       `[经验例${i + 1} 周期=${c.cycle} ${c.symbol} ${c.timeframe} ΔR=${cardScore(c).toFixed(2)} 整局=${c.outcome}] ` +
-      `${c.zoneText} | 动作: ${c.setupType} ${c.side} | 理由: ${c.reason.slice(0, 160)}`,
+      `${c.zoneText} | 动作: ${c.setupType} ${c.side} | 理由: ${c.reason.slice(0, 160)}` +
+      (c.evidence?.length ? ` | 证据: ${c.evidence.slice(0, 2).join("; ").slice(0, 180)}` : ""),
     )
     .join("\n");
 }

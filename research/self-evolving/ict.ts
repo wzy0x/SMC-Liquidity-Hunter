@@ -287,11 +287,12 @@ export function buildIctCandidate(
   params: StrategyParams,
   atr: number,
   report?: SmcReport,
+  detection?: IctDetection,
 ): Candidate | null {
   if (params.bias === "flat") return null;
-  const detection = detectIctSetup(candles, timeframe, atr);
-  if (detection.state !== "retraced" || !detection.setup) return null;
-  const ob = detection.setup;
+  const det = detection ?? detectIctSetup(candles, timeframe, atr);
+  if (det.state !== "retraced" || !det.setup) return null;
+  const ob = det.setup;
   if (params.bias === "long" && ob.side === "short") return null;
   if (params.bias === "short" && ob.side === "long") return null;
 
@@ -352,4 +353,36 @@ export function buildIctCandidate(
     paramsVersion: params.version,
     candleTime: candles[n - 1].time,
   };
+}
+
+export interface IctContext {
+  /** 注入 AI Prompt 的 ICT 结构事实（代码只提供事实，不替 AI 下单） */
+  text: string;
+  setup: IctOb | null;
+  state: IctDetection["state"];
+  /** 脚本参考候选：仅用于离线分析桩或 AI 未给价格时的回退，默认不直接下单 */
+  reference: Candidate | null;
+}
+
+/** 把 ICT 结构识别结果整理成 AI 可读证据，供 AI 自主分析入场 */
+export function describeIctContext(
+  candles: Candle[],
+  timeframe: string,
+  params: StrategyParams,
+  atr: number,
+  report?: SmcReport,
+): IctContext {
+  const det = detectIctSetup(candles, timeframe, atr);
+  const reference = det.state === "retraced"
+    ? buildIctCandidate(candles, timeframe, params, atr, report, det)
+    : null;
+  const lines: string[] = ["【ICT 结构扫描（代码仅提供事实，入场由 AI 决定）】"];
+  if (!det.setup) {
+    lines.push("- 当前窗口未识别到完整的「获取流动性 → 反转 → 回踩 OB」结构。");
+  } else {
+    for (const e of det.setup.evidence) lines.push(`- ${e}`);
+    lines.push(`- OB 区间：${det.setup.bottom.toFixed(2)}..${det.setup.top.toFixed(2)}，方向 ${det.setup.side === "long" ? "做多" : "做空"}`);
+    lines.push(`- 回踩状态：${det.state === "retraced" ? "价格已回踩进 OB，可评估入场" : "等待回踩到 OB，尚未触发入场"}`);
+  }
+  return { text: lines.join("\n"), setup: det.setup, state: det.state, reference };
 }

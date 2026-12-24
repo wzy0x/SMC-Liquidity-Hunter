@@ -120,6 +120,7 @@ function closePosition(
     closedAt: closeTime,
     paramsVersion: pos.paramsVersion,
     decisionReason: pos.decisionReason,
+    evidence: pos.evidence,
     cycle,
   };
   account.cash += sign * (exit - pos.entry) * qty - closeFee;
@@ -148,8 +149,9 @@ export function stepAccount(account: PaperAccount, input: StepInput): StepOutcom
       out.actions.push(`过期撤单 ${order.id}`);
       continue;
     }
-    const hit =
-      order.kind === "limit"
+    const hit = order.kind === "market"
+      ? true
+      : order.kind === "limit"
         ? (order.side === "long" ? bar.low <= order.entry : bar.high >= order.entry)
         : (order.side === "long" ? bar.high >= order.entry : bar.low <= order.entry);
     if (!hit) continue;
@@ -179,6 +181,7 @@ export function stepAccount(account: PaperAccount, input: StepInput): StepOutcom
       paramsVersion: order.paramsVersion,
       openedAt: bar.time,
       decisionReason: order.decisionReason,
+      evidence: order.evidence,
     };
     account.positions.push(pos);
     out.newOrders.push(order);
@@ -254,6 +257,7 @@ export function stepAccount(account: PaperAccount, input: StepInput): StepOutcom
           qty: check.size.qty,
           paramsVersion: candidate.paramsVersion,
           decisionReason,
+          evidence: candidate.evidence,
           createdAt: bar.time,
           expiresAt: bar.time + Math.max(300, params.validUntil - nowSec),
           status: "pending",

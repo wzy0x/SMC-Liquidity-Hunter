@@ -1,19 +1,33 @@
 /**
- * AI 决策层：OpenAI 兼容接口 + 有界结构化输出，离线时退化为启发式决策。
+ * AI 分析主体（参考 wtiaw/self-evolving-trader 的真实链路）：
+ *
+ * AI 基于最近 20 根已收盘 K 线 + SMC/ICT 结构证据 + 历史经验卡，
+ * **自主输出完整订单参数**（action / side / entry / sl / tp1 / tp2 / setup_type / reason），
+ * 或输出 hold 观望；代码只做有界校验、确定性风控与执行，不替 AI 决定入场。
+ *
+ * 仅在 AI 返回 hold 或未提供价格时才可能回退脚本参考候选；
+ * AI 给了价格但被 validateAiOrder 拦截时不下单（与参考项目一致）。
  *
  * 凭据只从环境变量或本机 .trader_data/model_cfg.json 读取，不写入仓库。
- * AI 只输出市场状态、候选交易是否放行以及受范围限制的 StrategyPatch，
- * 最终的入场几何与仓位仍由 risk.ts 确定性计算。
  */
 import fs from "node:fs";
 import path from "node:path";
 import type { SmcReport } from "../../artifacts/api-server/src/lib/smc/types.js";
 import { experienceSummary, promptExamples, type Cycle } from "./cards.js";
+import { validateAndSize, DEFAULT_RISK_LIMITS } from "./risk.js";
 import type {
-  AiDecision,
+  AiAction,
+  AiAnalysis,
+  AiOrderPlan,
   Candidate,
   ExperienceCard,
-  MarketState,
+  OrderKind,
+  Position,
+  PositionSize,
+  RiskLimits,
+  SetupType,
+  Side,
+  SignalStyle,
   StrategyParams,
   TokenUsage,
 } from "./types.js";
@@ -43,56 +57,44 @@ export function loadLlmConfig(): LlmConfig | null {
   return null;
 }
 
-const SYSTEM_PROMPT = `你是一个 ICT/SMC 结构交易研究助手，负责判断市场状态并给出受范围限制的策略参数建议。
-必须只返回 JSON，不要 markdown 代码块，字段如下：
-{
-  "marketState": "trending_up|trending_down|ranging|reversal|unknown",
-  "verdict": "approve|veto|wait",
-  "reason": "不超过 120 字的中文判断依据",
-  "confidence": 0..1,
-  "strategy": {
-    "bias": "long|short|both|flat（可选）",
-    "riskMultiplier": 0.25..1.25（可选）,
-    "entryBufferAtr": 0..0.5（可选）,
-    "stopAtr": 0.5..3.0（可选）,
-    "tp1R": 0.5..4.0（可选）,
-    "tp2R": 0.5..8.0（可选）,
-    "minRr": 1.0..4.0（可选）,
-    "minConfidence": 0..1（可选）,
-    "validSeconds": 300..21600（可选）
-  }
-}
+const SYSTEM_PROMPT = `你是 ICT/SMC 交易分析主体。基于已收盘 K 线、结构证据与历史经验卡，自主判断市场并给出完整交易决策。
+必须只返回 JSON，不要 markdown 代码块。
+- 观望：{"cycle":"上涨通道|下跌通道|极速上涨|极速下跌|震荡区间","upper":阻力位,"lower":支撑位,"action":"hold","reason":"简明中文理由","strategy":{可选有界参数}}
+- 入场：{"cycle":"...","upper":..,"lower":..,"action":"place_market|place_stop|place_limit","setup_type":"...","side":"long|short","entry":入场价,"sl":止损价,"tp1":第一止盈,"tp2":第二止盈,"reason":"简明中文理由","strategy":{可选有界参数}}
 规则：
-1. 你只能调整以上范围内的参数，不能给定具体下单数量或绕过风控。
-2. 若结构冲突、信号过期、或近期同类形态实绩明显为负，选择 veto 或 wait，并下调 riskMultiplier。
-3. 结合历史经验卡实绩，胜率/净 R 较好的形态可维持或小幅提高风险，弱势形态需更高确认。`;
+1. 不设固定策略禁区，结合当下结构与历史实绩自主选择入场方式与价格。
+2. 用户风格为 ICT 时，遵循「获取流动性 → 扫荡段 OB → 回踩 OB 入场」：
+   ict_sweep_retrace（扫后快速反转回踩 OB）或 ict_sweep_consolidate_reverse（扫后回池震荡、二次突破反转后回踩 OB）；不要追扫荡 K 线。
+3. 手续费按币安 0.04% 单边、名义价值（本金×杠杆）计；止损 0.3–6 ATR；TP1/TP2 必须覆盖往返手续费。
+4. strategy 仅可包含 bias/riskMultiplier/entryBufferAtr/stopAtr/tp1R/tp2R/minRr/minConfidence/confidence/validSeconds，均由代码 clamp 后生效。`;
 
-function buildUserPrompt(
+export function buildAnalysisPrompt(
   report: SmcReport,
-  candidate: Candidate | null,
-  params: StrategyParams,
+  atr: number,
+  style: SignalStyle,
+  structureEvidence: string,
   cards: ExperienceCard[],
   cycle: Cycle,
+  params: StrategyParams,
 ): string {
   const bars = report.candles.slice(-20).map(
-    (c) => `${new Date(c.time * 1000).toISOString().slice(5, 16)} O${c.open} H${c.high} L${c.low} C${c.close} V${c.volume.toFixed(1)}`,
+    (c) => `${c.open.toFixed(2)},${c.high.toFixed(2)},${c.low.toFixed(2)},${c.close.toFixed(2)},${c.volume.toFixed(1)}`,
   );
   const stat = experienceSummary(cards, { cycle, symbol: report.symbol, timeframe: report.timeframe });
   const examples = promptExamples(cards, { cycle, symbol: report.symbol, timeframe: report.timeframe });
-  const candidateText = candidate
-    ? `${candidate.kind} ${candidate.side} ${candidate.setup} entry=${candidate.entry.toFixed(2)} sl=${candidate.sl.toFixed(2)} tp1=${candidate.tp1.toFixed(2)} tp2=${candidate.tp2.toFixed(2)} score=${candidate.score.toFixed(2)} | ${candidate.reason} | 证据: ${candidate.evidence.join("; ")}`
-    : "无合格候选交易";
-
   return [
-    `品种=${report.symbol} 周期=${report.timeframe} 现价=${report.currentPrice} 周期分类=${cycle}`,
-    `SMC 叙事: ${report.narrative}（时段: ${report.sessionState}）`,
-    `结构: bias=${report.structure.bias} phase=${report.structure.phase} conf=${report.structure.confidence.toFixed(2)} 最近突破=${report.structure.breaks.slice(-3).map((b) => `${b.type}/${b.direction}`).join(",") || "none"}`,
-    `背景: 日线=${report.dailyBias.bias} PD=${report.pdArray.currentBias} SMT=${report.smt.detected ? report.smt.type : "none"} 最近BSL=${report.liquidity.nearestBSL?.price ?? "n/a"} 最近SSL=${report.liquidity.nearestSSL?.price ?? "n/a"}`,
-    `当前参数: v${params.version} bias=${params.bias} risk=${params.riskMultiplier} stopAtr=${params.stopAtr} tp1R=${params.tp1R} tp2R=${params.tp2R} minRr=${params.minRr} minConf=${params.minConfidence}`,
-    `脚本候选: ${candidateText}`,
-    `历史实绩: 样本=${stat.total} 胜率=${(stat.winRate * 100).toFixed(0)}% 均净R=${stat.avgNetR.toFixed(2)} 均费耗R=${stat.avgCostR.toFixed(2)}`,
-    examples ? `精选经验卡:\n${examples}` : "精选经验卡: 暂无",
-    `最近20根已收盘K线:\n${bars.join("\n")}`,
+    `当前标的：${report.symbol} (${report.timeframe}) | 当前周期初判：${cycle} | 策略风格：${style} | ATR14=${atr.toFixed(4)}`,
+    `最近 20 根已收盘 K 线（开,高,低,收,量）：\n${bars.join(";")}`,
+    `SMC 引擎叙事：${report.narrative}（时段：${report.sessionState}）`,
+    `结构：bias=${report.structure.bias} phase=${report.structure.phase} conf=${report.structure.confidence.toFixed(2)} 最近突破=${report.structure.breaks.slice(-3).map((b) => `${b.type}/${b.direction}`).join(",") || "none"}`,
+    `背景：日线=${report.dailyBias.bias} PD=${report.pdArray.currentBias} SMT=${report.smt.detected ? report.smt.type : "none"} 最近BSL=${report.liquidity.nearestBSL?.price ?? "n/a"} 最近SSL=${report.liquidity.nearestSSL?.price ?? "n/a"}`,
+    structureEvidence,
+    `当前策略参数：v${params.version} bias=${params.bias} risk=${params.riskMultiplier} stopAtr=${params.stopAtr} tp1R=${params.tp1R} tp2R=${params.tp2R} minRr=${params.minRr} minConf=${params.minConfidence}`,
+    `历史经验统计：样本=${stat.total} 胜率=${(stat.winRate * 100).toFixed(0)}% 均净R=${stat.avgNetR.toFixed(2)} 均费耗R=${stat.avgCostR.toFixed(2)}`,
+    `按形态：${stat.bySetup.slice(0, 4).map((s) => `${s.setup}(n=${s.n},均${s.avgNetR.toFixed(2)}R)`).join(" / ") || "暂无"}`,
+    examples ? `【历史经验卡参考】\n${examples}` : "【历史经验卡参考】暂无",
+    `手续费与风控约束：单边 0.04% × 名义价值（本金×杠杆），止损 0.3–6.0 ATR，最低净盈亏比 1.0。`,
+    `请仅基于已收盘 K 线返回结构化 JSON（action=hold 或 place_market|place_stop|place_limit，入场时给出 side/entry/sl/tp1/tp2/setup_type/reason）。`,
   ].join("\n");
 }
 
@@ -109,99 +111,160 @@ function parseJsonObject(text: string): Record<string, unknown> | null {
   }
 }
 
-function asMarketState(v: unknown): MarketState {
-  const allowed: MarketState[] = ["trending_up", "trending_down", "ranging", "reversal", "unknown"];
-  return typeof v === "string" && allowed.includes(v as MarketState) ? (v as MarketState) : "unknown";
+function num(v: unknown): number | undefined {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : undefined;
 }
 
-function heuristicDecision(
-  report: SmcReport,
-  candidate: Candidate | null,
-  cards: ExperienceCard[],
-  cycle: Cycle,
-): AiDecision {
-  const marketState: MarketState =
-    report.structure.phase === "manipulation" || report.structure.phase === "distribution"
-      ? "reversal"
-      : report.structure.trend === "bullish"
-        ? "trending_up"
-        : report.structure.trend === "bearish"
-          ? "trending_down"
-          : "ranging";
-
-  const stat = experienceSummary(cards.slice(0, 8), { cycle, symbol: report.symbol, timeframe: report.timeframe });
-  const recentLossStreak = cards.slice(0, 3).every((c) => c.creditR < 0) && cards.length >= 3;
-
-  if (!candidate) {
-    return {
-      marketState,
-      verdict: "wait",
-      reason: "SMC 结构未产生合格候选，等待关键位确认",
-      confidence: report.structure.confidence,
-      source: "heuristic",
-      generatedAt: Math.floor(Date.now() / 1000),
-    };
-  }
-
-  const dailyAligned =
-    (candidate.side === "long" && report.dailyBias.bias === "bullish") ||
-    (candidate.side === "short" && report.dailyBias.bias === "bearish");
-  const setupStat = stat.bySetup.find((s) => s.setup === candidate.setup);
-  const weakSetup = setupStat !== undefined && setupStat.n >= 2 && setupStat.avgNetR < -0.3;
-
-  let verdict: AiDecision["verdict"] = "approve";
-  let reason = `${candidate.setup} 结构评分 ${candidate.score.toFixed(2)}，${dailyAligned ? "日线同向" : "日线未确认"}`;
-  if (recentLossStreak || weakSetup) {
-    verdict = "veto";
-    reason = `近期同类形态实绩偏弱（连败=${recentLossStreak}，均净R=${setupStat?.avgNetR.toFixed(2) ?? "n/a"}），暂停入场`;
-  } else if (candidate.score < 0.55 && !dailyAligned) {
-    verdict = "wait";
-    reason = "结构分数与日线背景共振不足，等待更高确认";
-  }
-
-  const strategy =
-    stat.total >= 4 && (stat.avgNetR < -0.25 || recentLossStreak)
-      ? { riskMultiplier: 0.85, minConfidence: 0.55, confidence: candidate.score }
-      : stat.total >= 4 && stat.avgNetR > 0.25 && stat.winRate >= 0.5
-        ? { riskMultiplier: 1.05, confidence: candidate.score }
-        : { confidence: candidate.score };
-
+function parseOrder(obj: Record<string, unknown>, source: "llm" | "offline_stub"): AiOrderPlan | null {
+  const action = obj.action;
+  if (action !== "place_market" && action !== "place_stop" && action !== "place_limit") return null;
+  const side = String(obj.side ?? "").toLowerCase();
+  if (side !== "long" && side !== "short") return null;
+  const entry = num(obj.entry);
+  const sl = num(obj.sl);
+  const tp1 = num(obj.tp1);
+  const tp2 = num(obj.tp2);
+  if (entry === undefined || sl === undefined || tp1 === undefined || tp2 === undefined) return null;
+  const ictEvidence = Array.isArray(obj.ict_evidence) ? obj.ict_evidence.map(String) : undefined;
   return {
-    marketState,
-    verdict,
-    reason,
-    confidence: candidate.score,
-    strategy,
-    source: "heuristic",
-    generatedAt: Math.floor(Date.now() / 1000),
+    action,
+    setupType: String(obj.setup_type ?? "ai_analysis"),
+    side: side as Side,
+    entry, sl, tp1, tp2,
+    reason: String(obj.reason ?? "AI 分析入场").slice(0, 240),
+    cycle: String(obj.cycle ?? "未知"),
+    upper: num(obj.upper),
+    lower: num(obj.lower),
+    ictEvidence,
+    source,
   };
 }
 
-export async function decideWithAi(
-  report: SmcReport,
-  candidate: Candidate | null,
+export interface AiOrderValidation {
+  ok: boolean;
+  reason: string;
+  candidate?: Candidate;
+  size?: PositionSize;
+}
+
+/**
+ * 校验 AI 直接给出的订单参数（对应参考项目 strategy::validate_ai_order）。
+ * 注意：AI 给了价格但校验失败时直接拦截，不回退脚本候选。
+ */
+export function validateAiOrder(
+  order: AiOrderPlan,
+  price: number,
+  atr: number,
   params: StrategyParams,
-  cards: ExperienceCard[],
-  cycle: Cycle,
-  cfg: LlmConfig | null = loadLlmConfig(),
-): Promise<AiDecision> {
-  if (!cfg) return heuristicDecision(report, candidate, cards, cycle);
+  positions: Position[],
+  limits: RiskLimits = DEFAULT_RISK_LIMITS,
+  nowSec = Math.floor(Date.now() / 1000),
+  barTime?: number,
+): AiOrderValidation {
+  const fail = (reason: string): AiOrderValidation => ({ ok: false, reason });
+  if (params.validUntil <= nowSec) return fail("策略已过期");
+  if (params.bias === "flat") return fail("策略为 flat，禁止下单");
+  if (params.bias === "long" && order.side === "short") return fail("策略仅允许做多");
+  if (params.bias === "short" && order.side === "long") return fail("策略仅允许做空");
+  const { entry, sl, tp1, tp2, side } = order;
+  if (![entry, sl, tp1, tp2].every((v) => Number.isFinite(v) && v > 0)) return fail("AI 订单价格非法");
+  if (!(price > 0) || !(atr > 0)) return fail("无效现价或 ATR");
+
+  const risk = Math.abs(entry - sl);
+  if (risk < atr * 0.3 || risk > atr * 6.0) return fail("止损距离超出 0.3–6.0 ATR");
+  if (side === "long" && !(sl < entry && entry < tp1 && tp1 < tp2)) return fail("多头几何非法");
+  if (side === "short" && !(sl > entry && entry > tp1 && tp1 > tp2)) return fail("空头几何非法");
+
+  const kind: OrderKind = order.action === "place_market" ? "market"
+    : order.action === "place_stop" ? "stop" : "limit";
+  const dist = Math.abs(entry - price);
+  if (kind === "limit" && dist > atr * 4.0) return fail("限价单离现价超过 4 ATR");
+  if (kind === "stop" && dist > atr * 2.5) return fail("突破单离现价超过 2.5 ATR");
+  if (kind === "market" && dist > atr * 1.5) return fail("市价单入场价偏离现价超过 1.5 ATR");
+  if (kind === "limit" && ((side === "long" && entry > price) || (side === "short" && entry < price))) {
+    return fail("限价单方向错误");
+  }
+  if (kind === "stop" && ((side === "long" && entry < price) || (side === "short" && entry > price))) {
+    return fail("突破单方向错误");
+  }
+
+  const candidate: Candidate = {
+    kind,
+    side,
+    setup: (order.setupType as SetupType) || "ai_analysis",
+    entry, sl, tp1, tp2,
+    score: 0.75,
+    reason: order.reason,
+    evidence: order.ictEvidence ?? [order.reason],
+    paramsVersion: params.version,
+    candleTime: barTime ?? nowSec,
+  };
+  // 手续费（名义价值×0.04%）、净盈亏比、仓位/杠杆/集中度由确定性风控终检
+  const check = validateAndSize(candidate, price, atr, params, positions, limits, nowSec);
+  if (!check.ok) return { ok: false, reason: check.reason };
+  return { ok: true, reason: "通过", candidate, size: check.size };
+}
+
+export interface AnalyzeInput {
+  report: SmcReport;
+  atr: number;
+  style: SignalStyle;
+  structureEvidence: string;
+  /** 脚本参考候选：仅当 AI 返回 hold 或未提供价格时才考虑回退 */
+  fallbackCandidate: Candidate | null;
+  cards: ExperienceCard[];
+  cycle: Cycle;
+  params: StrategyParams;
+  cfg?: LlmConfig | null;
+}
+
+/** AI 主导分析：返回完整订单计划或 hold；未配置模型时走明确的离线分析桩 */
+export async function analyzeWithAi(input: AnalyzeInput): Promise<AiAnalysis> {
+  const { report, atr, style, structureEvidence, fallbackCandidate, cards, cycle, params } = input;
+  const cfg = input.cfg === undefined ? loadLlmConfig() : input.cfg;
+  const nowSec = Math.floor(Date.now() / 1000);
+
+  if (!cfg) {
+    // 离线分析桩：按 ICT/PA 结构证据模拟 AI 直接输出订单 JSON，用于无模型配置时跑通闭环
+    const lossStreak = cards.length >= 3 && cards.slice(0, 3).every((c) => c.creditR < 0);
+    const ref = lossStreak ? null : fallbackCandidate;
+    const order: AiOrderPlan | null = ref
+      ? {
+          action: ref.kind === "stop" ? "place_stop" : ref.kind === "market" ? "place_market" : "place_limit",
+          setupType: ref.setup,
+          side: ref.side,
+          entry: ref.entry, sl: ref.sl, tp1: ref.tp1, tp2: ref.tp2,
+          reason: ref.reason,
+          cycle,
+          ictEvidence: ref.evidence,
+          source: "offline_stub",
+        }
+      : null;
+    return {
+      action: order ? order.action : "hold",
+      order,
+      reason: order ? `${order.reason}（离线分析桩）` : "未识别到符合 ICT 规则的入场结构，观望（离线分析桩）",
+      cycle,
+      strategy: ref ? { confidence: ref.score } : undefined,
+      source: "offline_stub",
+      generatedAt: nowSec,
+    };
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20_000);
   try {
+    const prompt = buildAnalysisPrompt(report, atr, style, structureEvidence, cards, cycle, params);
     const res = await fetch(`${cfg.base}/chat/completions`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${cfg.key}`,
-      },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.key}` },
       body: JSON.stringify({
         model: cfg.model,
-        temperature: 0.2,
+        temperature: 0.3,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: buildUserPrompt(report, candidate, params, cards, cycle) },
+          { role: "user", content: prompt },
         ],
       }),
       signal: controller.signal,
@@ -211,11 +274,8 @@ export async function decideWithAi(
       choices?: Array<{ message?: { content?: string } }>;
       usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
     };
-    const content = body.choices?.[0]?.message?.content ?? "";
-    const obj = parseJsonObject(content);
+    const obj = parseJsonObject(body.choices?.[0]?.message?.content ?? "");
     if (!obj) throw new Error("AI 返回无法解析的 JSON");
-
-    const verdict = obj.verdict;
     const usage: TokenUsage | undefined = body.usage
       ? {
           promptTokens: body.usage.prompt_tokens ?? 0,
@@ -223,21 +283,24 @@ export async function decideWithAi(
           totalTokens: body.usage.total_tokens ?? 0,
         }
       : undefined;
-
+    const order = parseOrder(obj, "llm");
     return {
-      marketState: asMarketState(obj.marketState),
-      verdict: verdict === "approve" || verdict === "veto" || verdict === "wait" ? verdict : "wait",
-      reason: typeof obj.reason === "string" ? obj.reason.slice(0, 240) : "无理由",
-      confidence: typeof obj.confidence === "number" ? Math.min(1, Math.max(0, obj.confidence)) : 0,
+      action: order ? order.action : "hold",
+      order,
+      reason: String(obj.reason ?? "AI 无理由").slice(0, 240),
+      cycle: String(obj.cycle ?? cycle),
+      upper: num(obj.upper),
+      lower: num(obj.lower),
       strategy: typeof obj.strategy === "object" && obj.strategy !== null
-        ? (obj.strategy as AiDecision["strategy"])
+        ? (obj.strategy as AiAnalysis["strategy"])
         : undefined,
       usage,
       source: "llm",
-      generatedAt: Math.floor(Date.now() / 1000),
+      generatedAt: nowSec,
     };
   } catch {
-    return heuristicDecision(report, candidate, cards, cycle);
+    // 网络/解析失败时退化为离线分析桩，不中断闭环
+    return analyzeWithAi({ ...input, cfg: null });
   } finally {
     clearTimeout(timer);
   }

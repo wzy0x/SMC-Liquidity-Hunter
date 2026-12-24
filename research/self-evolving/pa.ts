@@ -106,3 +106,31 @@ export function buildPaCandidate(
 
   return null;
 }
+
+export interface PaContext {
+  /** 注入 AI Prompt 的 PA 基线事实 */
+  text: string;
+  /** 脚本参考候选，仅作上下文/回退，不替 AI 下单 */
+  reference: Candidate | null;
+}
+
+export function describePaContext(
+  report: SmcReport,
+  params: StrategyParams,
+  atr: number,
+): PaContext {
+  const reference = buildPaCandidate(report, params, atr);
+  const candles = report.candles;
+  const emas = candles.length > 0 ? calcEma(candles, 20) : [];
+  const last = candles[candles.length - 1];
+  const prev = candles[candles.length - 2];
+  const lines = [
+    "【PA 基线上下文（参考项目 EMA20 回踩 / 前高低突破，代码只提供事实）】",
+    `- EMA20=${emas[emas.length - 1]?.toFixed(2) ?? "n/a"}，前高=${prev?.high.toFixed(2) ?? "n/a"}，前低=${prev?.low.toFixed(2) ?? "n/a"}，ATR=${atr.toFixed(2)}`,
+    last ? `- 最新收盘=${last.close.toFixed(2)}` : "",
+    reference
+      ? `- 脚本参考候选：${reference.kind} ${reference.side} ${reference.setup} entry=${reference.entry.toFixed(2)} sl=${reference.sl.toFixed(2)} tp1=${reference.tp1.toFixed(2)} tp2=${reference.tp2.toFixed(2)}`
+      : "- 脚本参考候选：无",
+  ].filter(Boolean);
+  return { text: lines.join("\n"), reference };
+}

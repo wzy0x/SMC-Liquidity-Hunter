@@ -7,7 +7,8 @@
 
 export type Bias = "long" | "short" | "both" | "flat";
 export type Side = "long" | "short";
-export type OrderKind = "limit" | "stop";
+export type OrderKind = "limit" | "stop" | "market";
+export type AiAction = "hold" | "place_market" | "place_stop" | "place_limit";
 /** 信号风格：pa = 参考项目自带 EMA20 基线；ict = 用户自定义 ICT 扫荡→OB 回踩规则 */
 export type SignalStyle = "ict" | "pa";
 export type SetupType =
@@ -69,7 +70,7 @@ export interface Candidate {
   candleTime: number;
 }
 
-/** AI 对当前市场与候选交易的判断 */
+/** AI 对当前市场与候选交易的判断（旧放行式接口，仅保留兼容） */
 export interface AiDecision {
   marketState: MarketState;
   verdict: DecisionVerdict;
@@ -78,6 +79,39 @@ export interface AiDecision {
   strategy?: StrategyPatch;
   usage?: TokenUsage;
   source: "llm" | "heuristic";
+  generatedAt: number;
+}
+
+/** AI 自主分析后直接给出的订单计划（参考项目：AI 产出 entry / sl / tp1 / tp2） */
+export interface AiOrderPlan {
+  action: Exclude<AiAction, "hold">;
+  setupType: string;
+  side: Side;
+  entry: number;
+  sl: number;
+  tp1: number;
+  tp2: number;
+  reason: string;
+  cycle: string;
+  upper?: number;
+  lower?: number;
+  /** 若 AI 采用 ICT 规则，附上对应扫荡/OB 证据 */
+  ictEvidence?: string[];
+  source: "llm" | "offline_stub";
+}
+
+/** AI 分析结果：AI 是决策主体，代码只校验与执行 */
+export interface AiAnalysis {
+  action: AiAction;
+  /** action !== "hold" 且价格已解析时非空 */
+  order: AiOrderPlan | null;
+  reason: string;
+  cycle: string;
+  upper?: number;
+  lower?: number;
+  strategy?: StrategyPatch;
+  usage?: TokenUsage;
+  source: "llm" | "offline_stub";
   generatedAt: number;
 }
 
@@ -125,6 +159,8 @@ export interface PaperOrder {
   qty: number;
   paramsVersion: number;
   decisionReason: string;
+  /** AI 决策附带的 ICT 结构证据，透传至经验卡 */
+  evidence: string[];
   createdAt: number;
   expiresAt: number;
   status: OrderStatus;
@@ -153,6 +189,7 @@ export interface Position {
   paramsVersion: number;
   openedAt: number;
   decisionReason: string;
+  evidence: string[];
 }
 
 export interface ClosedTrade {
@@ -173,6 +210,7 @@ export interface ClosedTrade {
   closedAt: number;
   paramsVersion: number;
   decisionReason: string;
+  evidence: string[];
   cycle: string;
 }
 
@@ -193,6 +231,8 @@ export interface ExperienceCard {
   costR: number;
   quality: number;
   reason: string;
+  /** 决策证据（AI 理由 + ICT 扫荡/OB 结构），供下一轮 Prompt 精选加载 */
+  evidence: string[];
   zoneText: string;
   after: string;
   decisionTime: number;
