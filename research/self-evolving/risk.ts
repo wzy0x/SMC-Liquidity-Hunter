@@ -26,7 +26,7 @@ export const DEFAULT_RISK_LIMITS: RiskLimits = {
   maxTotalRiskPct: 0.06,
   maxLeverage: 5,
   maxConcentrationPct: 4,
-  roundTripCostPct: 0.0008,
+  feeRate: 0.0004,
   maxCostR: 0.35,
   minNetRr: 1.0,
 };
@@ -87,18 +87,7 @@ export function validateAndSize(
     return fail("突破单方向错误");
   }
 
-  const costPrice = entry * limits.roundTripCostPct;
-  const costR = costPrice / risk;
-  if (costR > limits.maxCostR) return fail(`手续费占风险 ${(costR * 100).toFixed(1)}% 超过上限`);
-  const tp1Net = Math.abs(tp1 - entry) - costPrice;
-  const tp2Net = Math.abs(tp2 - entry) - costPrice;
-  if (tp1Net <= 0 || tp2Net <= 0) return fail("止盈收益不足以覆盖手续费");
-  if (tp1Net / risk < 0.3) return fail("TP1 净收益低于 0.3R");
-  const netRr = tp2Net / (risk + costPrice);
-  if (netRr < limits.minNetRr) return fail(`扣费后净盈亏比 ${netRr.toFixed(2)} 低于 ${limits.minNetRr}`);
-  if (Math.abs(tp2 - entry) / risk < params.minRr) return fail("TP2 未达到最低盈亏比要求");
-
-  // 风险预算
+  // 风险预算 → 定仓 → 名义价值（= 保证金/本金 × 杠杆）
   const exposure = openExposure(positions);
   const budget = limits.equity * limits.riskPerTradePct * params.riskMultiplier;
   const maxTotalRisk = limits.equity * limits.maxTotalRiskPct;
@@ -108,7 +97,22 @@ export function validateAndSize(
   if (riskAmount <= 0) return fail("组合风险预算已用尽");
 
   const qty = riskAmount / risk;
-  const notional = qty * entry;
+  const notional = qty * entry; // 名义价值 = 保证金（本金）× 杠杆
+
+  // 币安 0.04% 单边手续费：按名义价值（本金 × 杠杆）计，往返 = 开仓 + 平仓各一次
+  const singleLegFee = notional * limits.feeRate;
+  const roundTripFee = singleLegFee * 2;
+  const costPrice = roundTripFee / qty; // 每单位价格的往返手续费 ≈ entry × 2 × feeRate
+  const costR = roundTripFee / riskAmount;
+  if (costR > limits.maxCostR) return fail(`手续费占风险 ${(costR * 100).toFixed(1)}% 超过上限`);
+  const tp1Net = Math.abs(tp1 - entry) - costPrice;
+  const tp2Net = Math.abs(tp2 - entry) - costPrice;
+  if (tp1Net <= 0 || tp2Net <= 0) return fail("止盈收益不足以覆盖手续费");
+  if (tp1Net / risk < 0.3) return fail("TP1 净收益低于 0.3R");
+  const netRr = tp2Net / (risk + costPrice);
+  if (netRr < limits.minNetRr) return fail(`扣费后净盈亏比 ${netRr.toFixed(2)} 低于 ${limits.minNetRr}`);
+  if (Math.abs(tp2 - entry) / risk < params.minRr) return fail("TP2 未达到最低盈亏比要求");
+
   if (notional > limits.equity * limits.maxLeverage) return fail("超出最大杠杆");
   if (notional > limits.equity * limits.maxConcentrationPct) return fail("超出单标的集中度");
 

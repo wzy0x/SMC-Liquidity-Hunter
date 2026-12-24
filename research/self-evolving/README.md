@@ -42,7 +42,7 @@ AI 判断市场状态、放行或否决候选、提交有界 StrategyPatch
 |---|---|
 | 脚本生成候选、AI 判断市场状态 | `signals.ts` 按风格分派到 `ict.ts`（用户规则）或 `pa.ts`（基线）；`llm.ts` 返回 `marketState / verdict / strategy` |
 | 有版本、有 TTL 的 `StrategyParams` + 范围 clamp | `strategy.ts`，仅行为参数变化才递增 `version`，过期信号不进订单 |
-| 确定性风控先于 AI、AI 无法绕过 | `risk.ts`：入场几何、0.3–6 ATR 止损、手续费占比、净盈亏比、风险预算、杠杆、集中度 |
+| 确定性风控先于 AI、AI 无法绕过 | `risk.ts`：入场几何、0.3–6 ATR 止损、手续费占比、净盈亏比、风险预算、杠杆、集中度；手续费按币安 0.04% 单边、**名义价值（本金 × 杠杆）× 0.04%** 计，开仓收一次、每次平仓按平仓名义价值各收一次 |
 | 多市场模拟盘、保护单、恢复对账 | `broker.ts`：本地 jsonl/json 账本、TP1 减仓保本、信号键幂等去重，不连接实盘 |
 | 自动复盘、经验卡、精选样本进 Prompt | `review.ts` + `cards.ts`：按周期/品种/质量相关性筛选、episode 去重、按 setup 汇总实绩 |
 | 复盘形成下一版参数 | `reviewToStrategyPatch()`：负期望降风险、正期望恢复，再经 `strategy.ts` clamp |

@@ -77,6 +77,67 @@ async function main(): Promise<void> {
     assert.ok(sized.ok && sized.size && sized.size.qty > 0);
   });
 
+  await check("手续费按名义价值（本金×杠杆）×0.04% 计，分仓平仓不重复计费", () => {
+    const feeRate = DEFAULT_RISK_LIMITS.feeRate;
+    assert.equal(feeRate, 0.0004);
+    const params = applyStrategyPatch(defaultParams(NOW), { validSeconds: 1800 }, NOW, "ai", "test");
+    const limits = { ...DEFAULT_RISK_LIMITS, equity: 10_000 };
+    const cand: Candidate = {
+      kind: "limit", side: "long", setup: "ict_sweep_retrace",
+      entry: 100, sl: 98, tp1: 102.4, tp2: 104.4,
+      score: 0.8, reason: "test", evidence: [], paramsVersion: params.version, candleTime: NOW,
+    };
+    const r1 = validateAndSize(cand, 101, 1.5, params, [], limits, NOW);
+    assert.ok(r1.ok && r1.size);
+    const notional1 = r1.size.qty * cand.entry; // 保证金（本金）× 杠杆
+    assert.ok(Math.abs(r1.size.costPrice - cand.entry * 2 * feeRate) < 1e-9);
+
+    // 杠杆放大 2 倍（同等本金下名义价值翻倍）→ 单边/往返手续费金额同比翻倍
+    const r2 = validateAndSize(cand, 101, 1.5, params, [], { ...limits, riskPerTradePct: 0.02 }, NOW);
+    assert.ok(r2.ok && r2.size);
+    assert.ok(Math.abs(r2.size.notional - notional1 * 2) < 1e-6);
+    assert.ok(Math.abs(r2.size.costPrice - r1.size.costPrice) < 1e-9); // 每单位价格手续费恒定
+    assert.ok(Math.abs(r2.size.notional * 2 * feeRate - notional1 * 2 * feeRate * 2) < 1e-6);
+
+    // 成交 → TP1 减半 → TP2 平完，核对总手续费与现金账本
+    const account = createAccount(10_000, params, NOW);
+    const baseInput = {
+      symbol: "BTCUSDT", timeframe: "5m", price: 101, atr: 1.5, params,
+      decisionReason: "test", cycle: "震荡区间", limits,
+    };
+    stepAccount(account, {
+      ...baseInput, bar: { time: NOW, open: 101, high: 101.5, low: 100.5, close: 101, volume: 10 },
+      candidate: cand, nowSec: NOW,
+    });
+    assert.equal(account.orders.length, 1);
+    assert.equal(account.positions.length, 0); // 挂单最早下一根 K 线成交
+    // 下一根触及挂单价成交，同根触及 TP1 减仓一半
+    stepAccount(account, {
+      ...baseInput, bar: { time: NOW + 300, open: 101, high: 102.5, low: 99.8, close: 102.4, volume: 10 },
+      candidate: null, nowSec: NOW + 300, allowNewOrder: false,
+    });
+    assert.equal(account.positions.length, 1);
+    assert.equal(account.trades.length, 1);
+    const pos = account.positions[0];
+    const initialQty = pos.initialQty;
+    const expectedOpenFee = pos.entry * initialQty * feeRate;
+    assert.ok(Math.abs(pos.openFee - expectedOpenFee * 0.5) < 1e-6); // 开仓费按 50% 平仓比例分摊
+
+    stepAccount(account, {
+      ...baseInput, bar: { time: NOW + 600, open: 102.4, high: 104.5, low: 102.2, close: 104.4, volume: 10 },
+      candidate: null, nowSec: NOW + 600, allowNewOrder: false,
+    });
+    assert.equal(account.trades.length, 2);
+    const expectedTotalFee =
+      pos.entry * initialQty * feeRate +
+      pos.tp1 * (initialQty * 0.5) * feeRate +
+      pos.tp2 * (initialQty * 0.5) * feeRate;
+    assert.ok(account.trades.every((t) => t.costR > 0));
+    // 真实现金账本：开仓名义×0.04% + TP1 名义×0.04% + TP2 名义×0.04%，各只收一次
+    const expectedGrossPnl = (pos.tp1 - pos.entry) * initialQty * 0.5 + (pos.tp2 - pos.entry) * initialQty * 0.5;
+    assert.ok(Math.abs(account.cash - (10_000 + expectedGrossPnl - expectedTotalFee)) < 1e-5);
+  });
+
   await check("同一信号键重复推进不会重复下单（幂等对账）", () => {
     const params = applyStrategyPatch(defaultParams(NOW), { validSeconds: 1800 }, NOW, "ai", "test");
     const account = createAccount(10_000, params, NOW);

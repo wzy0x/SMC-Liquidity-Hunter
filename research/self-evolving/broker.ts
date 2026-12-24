@@ -93,10 +93,14 @@ function closePosition(
   closeTime: number,
   limits: RiskLimits,
   cycle: string,
+  allocatedOpenFee: number,
 ): ClosedTrade {
   const sign = pos.side === "long" ? 1 : -1;
+  // 平仓手续费 = 平仓名义价值（本金 × 杠杆）× 0.04%；开仓费已在开仓时从现金扣除，
+  // 这里仅按平仓比例分摊进 costR 做 R 归因，避免现金流重复扣费。
+  const closeFee = exit * qty * limits.feeRate;
   const grossR = (sign * (exit - pos.entry)) / pos.initialRisk;
-  const costR = (pos.entry * limits.roundTripCostPct) / pos.initialRisk;
+  const costR = (closeFee + allocatedOpenFee) / (pos.initialRisk * pos.remainingQty);
   const r = Number((grossR - costR).toFixed(4));
   const trade: ClosedTrade = {
     id: `trade-${pos.id}-${outcome}`,
@@ -118,7 +122,7 @@ function closePosition(
     decisionReason: pos.decisionReason,
     cycle,
   };
-  account.cash += sign * (exit - pos.entry) * qty;
+  account.cash += sign * (exit - pos.entry) * qty - closeFee;
   account.trades.push(trade);
   return trade;
 }
@@ -153,7 +157,9 @@ export function stepAccount(account: PaperAccount, input: StepInput): StepOutcom
     order.status = "filled";
     order.filledAt = bar.time;
     const risk = Math.abs(order.entry - order.sl);
-    // 保证金式账本：开仓不动现金，平仓时只结算已实现盈亏，避免名义价值被重复扣除
+    // 开仓手续费 = 开仓名义价值（保证金/本金 × 杠杆）× 0.04%，只收一次并分摊到各次平仓
+    const openFee = order.entry * order.qty * limits.feeRate;
+    account.cash -= openFee;
     const pos: Position = {
       id: `pos-${order.id}`,
       orderId: order.id,
@@ -168,6 +174,7 @@ export function stepAccount(account: PaperAccount, input: StepInput): StepOutcom
       tp1: order.tp1,
       tp2: order.tp2,
       initialRisk: risk,
+      openFee,
       tp1Hit: false,
       paramsVersion: order.paramsVersion,
       openedAt: bar.time,
@@ -179,37 +186,41 @@ export function stepAccount(account: PaperAccount, input: StepInput): StepOutcom
   }
 
   // 2) 持仓保护单推进（保守顺序：SL → TP1 → TP2 → 时间平仓）
+  const closePart = (pos: Position, exit: number, qty: number, outcome: ClosedTrade["outcome"]) => {
+    const allocatedOpenFee = pos.openFee * (qty / pos.remainingQty);
+    pos.openFee -= allocatedOpenFee;
+    out.newTrades.push(closePosition(account, pos, exit, qty, outcome, bar.time, limits, cycle, allocatedOpenFee));
+  };
   const tfMin = TF_MINUTES[timeframe] ?? 60;
   const maxHoldSec = MAX_HOLD_BARS * tfMin * 60;
   for (const pos of [...account.positions]) {
     if (pos.remainingQty <= 0) continue;
-    const sign = pos.side === "long" ? 1 : -1;
     const hitSl = pos.side === "long" ? bar.low <= pos.sl : bar.high >= pos.sl;
     const hitTp1 = pos.side === "long" ? bar.high >= pos.tp1 : bar.low <= pos.tp1;
     const hitTp2 = pos.side === "long" ? bar.high >= pos.tp2 : bar.low <= pos.tp2;
 
     if (hitSl) {
-      out.newTrades.push(closePosition(account, pos, pos.sl, pos.remainingQty, "sl", bar.time, limits, cycle));
+      closePart(pos, pos.sl, pos.remainingQty, "sl");
       pos.remainingQty = 0;
       out.actions.push(`止损 ${pos.id} @ ${pos.sl.toFixed(2)}`);
       continue;
     }
     if (!pos.tp1Hit && hitTp1) {
       const qty = pos.remainingQty * TP1_CLOSE_FRACTION;
-      out.newTrades.push(closePosition(account, pos, pos.tp1, qty, "tp1", bar.time, limits, cycle));
+      closePart(pos, pos.tp1, qty, "tp1");
       pos.remainingQty -= qty;
       pos.tp1Hit = true;
       pos.sl = pos.entry; // 移至保本
       out.actions.push(`TP1 减仓 ${pos.id} @ ${pos.tp1.toFixed(2)}`);
     }
     if (pos.tp1Hit && hitTp2 && pos.remainingQty > 0) {
-      out.newTrades.push(closePosition(account, pos, pos.tp2, pos.remainingQty, "tp2", bar.time, limits, cycle));
+      closePart(pos, pos.tp2, pos.remainingQty, "tp2");
       pos.remainingQty = 0;
       out.actions.push(`TP2 平仓 ${pos.id} @ ${pos.tp2.toFixed(2)}`);
       continue;
     }
     if (bar.time - pos.openedAt >= maxHoldSec && pos.remainingQty > 0) {
-      out.newTrades.push(closePosition(account, pos, bar.close, pos.remainingQty, "time_stop", bar.time, limits, cycle));
+      closePart(pos, bar.close, pos.remainingQty, "time_stop");
       pos.remainingQty = 0;
       out.actions.push(`时间平仓 ${pos.id} @ ${bar.close.toFixed(2)}`);
     }

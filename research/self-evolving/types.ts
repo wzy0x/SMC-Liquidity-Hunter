@@ -94,8 +94,8 @@ export interface RiskLimits {
   maxTotalRiskPct: number;
   maxLeverage: number;
   maxConcentrationPct: number;
-  /** 永续往返手续费占比 */
-  roundTripCostPct: number;
+  /** 币安 USDT-M 永续单边手续费率 0.0004（0.04%），按名义价值 = 保证金 × 杠杆 计算 */
+  feeRate: number;
   maxCostR: number;
   minNetRr: number;
 }
@@ -147,6 +147,8 @@ export interface Position {
   tp2: number;
   /** 初始止损距离，用于统一计算 R 倍数 */
   initialRisk: number;
+  /** 开仓手续费（名义价值 × 0.04%），按平仓比例分摊到各笔成交 */
+  openFee: number;
   tp1Hit: boolean;
   paramsVersion: number;
   openedAt: number;
