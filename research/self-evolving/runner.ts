@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { buildReport } from "../../artifacts/api-server/src/lib/smc/report.js";
 import type { Candle } from "../../artifacts/api-server/src/lib/smc/types.js";
+import { fetchBinanceFuturesCandlesWithLimit } from "../../artifacts/api-server/src/lib/fetchers/binance.js";
 import {
   appendCard,
   cycleFromReport,
@@ -62,6 +63,24 @@ function loadDataset(file: string): Dataset {
   return raw;
 }
 
+/** 从币安官方归档拉取指定年份的 5m 已收盘 K 线（fapi 优先、归档回退） */
+export async function loadYearDataset(symbol = "BTCUSDT", year = new Date().getUTCFullYear()): Promise<Dataset> {
+  const sym = symbol.toUpperCase();
+  const yearStart = Date.UTC(year, 0, 1) / 1000;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const days = Math.ceil((nowSec - yearStart) / 86_400) + 2;
+  const limit = days * 288 + 100; // 5m 每天 288 根
+  const fetched = await fetchBinanceFuturesCandlesWithLimit(sym, "5m", limit);
+  const candles = fetched.candles.filter((c) => c.time >= yearStart && c.time <= nowSec);
+  if (candles.length === 0) throw new Error(`${year} 年没有可用的 ${sym} 5m K 线`);
+  const daily = await fetchBinanceFuturesCandlesWithLimit(sym, "1d", 400);
+  const dailyCandles = daily.candles.filter((c) => c.time >= yearStart - 60 * 86_400);
+  console.log(`[数据] ${sym} 5m ${year} 年: ${candles.length} 根（${fetched.source}）` +
+    ` ${new Date(candles[0].time * 1000).toISOString().slice(0, 16)} → ${new Date(candles[candles.length - 1].time * 1000).toISOString().slice(0, 16)} UTC` +
+    `；日线 ${dailyCandles.length} 根`);
+  return { symbol: sym, timeframe: "5m", candles, dailyCandles };
+}
+
 function bjTime(unixSec: number): string {
   return new Date(unixSec * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
 }
@@ -92,6 +111,7 @@ export interface BacktestOptions {
   persist?: boolean;
   accountFile?: string;
   cardsDir?: string;
+  dataset?: Dataset;
 }
 
 export interface BacktestResult {
@@ -123,7 +143,7 @@ export interface BacktestResult {
 
 /** 顺序重放已收盘 K 线，跑完整自进化闭环 */
 export async function runBacktest(options: BacktestOptions = {}): Promise<BacktestResult> {
-  const data = loadDataset(options.dataFile ?? DEFAULT_DATA);
+  const data = options.dataset ?? loadDataset(options.dataFile ?? DEFAULT_DATA);
   const stride = Math.max(1, options.stride ?? 10);
   const start = Math.max(50, options.start ?? 120);
   const equity = options.equity ?? 100_000;
@@ -148,34 +168,41 @@ export async function runBacktest(options: BacktestOptions = {}): Promise<Backte
   let lastDecision: AiDecision | null = null;
   const riskRejections: Record<string, number> = {};
 
+  let lastBehavior = "";
   const trackParams = () => {
     if (params.version !== lastVersion) {
       lastVersion = params.version;
-      paramEvolution.push({
-        version: params.version,
-        source: params.source,
-        reason: params.reason.slice(0, 80),
-        risk: params.riskMultiplier,
-        minConf: params.minConfidence,
-      });
+      // 仅 confidence 变化会造成版本频繁自增，演化轨迹只记录交易行为参数实质变化
+      const behavior = `${params.bias}|${params.riskMultiplier}|${params.minConfidence}|${params.stopAtr}|${params.source}`;
+      if (behavior !== lastBehavior) {
+        lastBehavior = behavior;
+        paramEvolution.push({
+          version: params.version,
+          source: params.source,
+          reason: params.reason.slice(0, 80),
+          risk: params.riskMultiplier,
+          minConf: params.minConfidence,
+        });
+      }
     }
   };
 
   let lastCycle: Cycle = "震荡区间";
+  let atr = 0;
   for (let i = start; i + 1 < data.candles.length; i++) {
     const bar = data.candles[i];
     const barSec = Math.floor(bar.time);
-    const window = data.candles.slice(Math.max(0, i - 499), i + 1);
     const isAnalysisBar = (i - start) % stride === 0;
     let candidate: Candidate | null = null;
     let decisionReason = "持仓保护单推进";
 
     if (isAnalysisBar) {
+      const window = data.candles.slice(Math.max(0, i - 499), i + 1);
       const report = buildReport(window, data.symbol, "crypto", data.timeframe, {
         dailyCandles: data.dailyCandles,
         correlatedSymbol: data.symbol === "BTCUSDT" ? "ETHUSDT" : "BTCUSDT",
       });
-      const atr = calcAtr(window);
+      atr = calcAtr(window);
       lastCycle = cycleFromReport(report);
 
       // 1) 脚本候选 → 2) AI 判断 → 3) 有界参数更新 → 4) 用新参数重算候选
@@ -195,7 +222,6 @@ export async function runBacktest(options: BacktestOptions = {}): Promise<Backte
     }
 
     // 5) 确定性风控 + 模拟盘推进
-    const atr = calcAtr(data.candles.slice(Math.max(0, i - 40), i + 1));
     const out = stepAccount(account, {
       bar,
       symbol: data.symbol,
@@ -274,6 +300,12 @@ async function main(): Promise<void> {
   const [cmd = "backtest", ...rest] = process.argv.slice(2);
   const args = parseArgs(rest);
   const dataFile = typeof args.get("data") === "string" ? (args.get("data") as string) : DEFAULT_DATA;
+  const yearArg = args.get("year");
+  const year = typeof yearArg === "string" ? Number(yearArg) : undefined;
+  const symbolArg = args.get("symbol");
+  const dataset = year
+    ? await loadYearDataset(typeof symbolArg === "string" ? symbolArg : "BTCUSDT", year)
+    : undefined;
 
   if (cmd === "backtest") {
     const strideArg = args.get("stride");
@@ -283,6 +315,7 @@ async function main(): Promise<void> {
     const style: SignalStyle = styleArg === "pa" ? "pa" : "ict";
     const res = await runBacktest({
       dataFile,
+      dataset,
       stride: typeof strideArg === "string" ? Number(strideArg) : 10,
       start: typeof startArg === "string" ? Number(startArg) : 120,
       equity: typeof equityArg === "string" ? Number(equityArg) : 100_000,
@@ -295,8 +328,20 @@ async function main(): Promise<void> {
     console.log(`权益 ${res.initialEquity} → ${res.finalEquity}（${res.returnPct >= 0 ? "+" : ""}${res.returnPct}%）`);
     console.log(`参数 v${res.paramsVersion}: bias=${res.finalParams.bias} risk=${res.finalParams.riskMultiplier} stopAtr=${res.finalParams.stopAtr} minConf=${res.finalParams.minConfidence} source=${res.finalParams.source}`);
     console.log(`经验卡 ${res.cards} 张 / 参数演化 ${res.paramEvolution.length} 次 / token ${res.tokenUsage.totalTokens}`);
-    if (Object.keys(res.riskRejections).length > 0) {
-      console.log("风控拒绝分布:", JSON.stringify(res.riskRejections));
+    const setups: Record<string, number> = {};
+    for (const t of res.experience.bySetup) setups[t.setup] = t.n;
+    if (Object.keys(setups).length > 0) console.log("成交形态分布:", JSON.stringify(setups));
+    const groupedRejections: Record<string, number> = {};
+    for (const [reason, count] of Object.entries(res.riskRejections)) {
+      const key = reason.includes("手续费") ? "手续费占风险超限"
+        : reason.includes("集中度") ? "超出单标的集中度"
+        : reason.includes("杠杆") ? "超出最大杠杆"
+        : reason.includes("离现价") ? "入场价离现价超限"
+        : reason;
+      groupedRejections[key] = (groupedRejections[key] ?? 0) + count;
+    }
+    if (Object.keys(groupedRejections).length > 0) {
+      console.log("风控拒绝分布:", JSON.stringify(groupedRejections));
     }
     if (res.paramEvolution.length > 0) {
       console.log("参数演化轨迹（北京时间）:");
@@ -311,7 +356,7 @@ async function main(): Promise<void> {
   }
 
   if (cmd === "analyze") {
-    const data = loadDataset(dataFile);
+    const data = dataset ?? loadDataset(dataFile);
     const window = data.candles.slice(-500);
     const report = buildReport(window, data.symbol, "crypto", data.timeframe, {
       dailyCandles: data.dailyCandles,

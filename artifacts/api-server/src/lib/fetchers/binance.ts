@@ -396,6 +396,15 @@ export async function fetchBinanceFuturesCandlesWithSource(
   return fetchKlines(symbol, timeframe, SMC_CONFIG.maxCandles);
 }
 
+/** 显式指定根数的抓取接口 —— 供长周期回测（如全年 5m）使用 */
+export async function fetchBinanceFuturesCandlesWithLimit(
+  symbol: string,
+  timeframe: string,
+  limit: number,
+): Promise<BinanceFetchResult> {
+  return fetchKlines(symbol, timeframe, limit);
+}
+
 export async function fetchBinanceCandles(symbol: string, timeframe: string): Promise<Candle[]> {
   const res = await fetchKlines(symbol, timeframe, SMC_CONFIG.maxCandles);
   return res.candles;

@@ -16,7 +16,7 @@
 | `ict_sweep_consolidate_reverse` | 扫荡后未快速反转，回到流动性处继续震荡 → 再次突破（二次扫荡）后立刻反转 → 等回调 | 二次扫荡段 `[二次扫荡最低点, 二次扫荡 K 线 open]` |
 
 - 扫荡用影线刺穿判断（与 `liquidity.ts` 一致）；快速反转要求实体 ≥ 0.8 ATR 且收盘收复扫荡 K 线开盘。
-- 回踩窗口与阈值集中在 `ICT_RULES`，可按品种/周期调整；已回踩但价格远离 OB（> 1.5 ATR）视为错过，不追单。
+- 规则**不加「几根 K 线内」的机械窗口**：快速反转 / 立马反转由价格位移实体判定，震荡由价格回到流动性附近判定，回踩有效直到 OB 远端被收盘击穿；阈值集中在 `ICT_RULES`，可按品种/周期调整。
 - 结构止损放 OB 远端外侧，过窄时放宽到 ATR 比例；最终几何、手续费与仓位仍由 `risk.ts` 决定。
 
 ## 闭环
@@ -55,12 +55,14 @@ pnpm run research:test                         # 10 项核心不变量自测（�
 pnpm run research:analyze                      # 对最新 500 根 5m K 线跑一次分析（默认 ICT）
 pnpm run research:backtest -- --stride 10      # 顺序重放 499 根 K 线，跑 ICT 闭环
 pnpm run research:backtest -- --style pa       # 切到参考项目 PA 基线做对照
+pnpm run research:backtest -- --year 2026      # 拉取今年 5m 归档数据跑全年回测
 pnpm run research:backtest -- --persist        # 持久化模拟账本与经验卡到本机
 pnpm run research:status                       # 查看本机账本与经验统计
 ```
 
 回测默认使用 `ict-visualizer/data/BTCUSDT-5m.json`（官方归档静态快照，非实时行情），可用 `--data <path>` 指定其他文件，默认不写本机账本。
 `--stride 10` 表示每 10 根 K 线做一次 SMC + AI 分析，每根 K 线都推进挂单与持仓。
+`--year 2026` 从币安官方归档拉取该年 5m 已收盘 K 线（fapi 优先、归档回退，缓存到 `.cache/binance-um/`），归档通常延迟至前天 UTC。
 
 ### 接入真实 AI
 

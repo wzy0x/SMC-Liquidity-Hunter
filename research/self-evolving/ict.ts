@@ -40,22 +40,18 @@ export interface IctDetection {
   retraceIndex: number | null;
 }
 
-/** 可调阈值集中放在这里，方便按品种/周期校准 */
+/**
+ * 规则阈值只保留价格行为语义，不设「几根 K 线内」的机械窗口：
+ * 快速反转 / 立马反转由位移实体判定，震荡由价格回到流动性附近判定，
+ * 回踩有效直到 OB 远端被收盘击穿。
+ */
 export const ICT_RULES = {
-  /** 扫荡后多少根 K 线内反转算「快速反转」 */
-  fastReversalBars: 3,
   /** 强反转位移实体至少多少 ATR */
   displacementAtr: 0.8,
-  /** 回到流动性处震荡的最少 K 线数 */
-  minConsolidationBars: 2,
   /** 震荡阶段价格距池价位的容差（ATR 倍数） */
   consolidationAtr: 0.8,
-  /** 震荡后允许出现二次突破的最大窗口 */
-  maxConsolidationBars: 30,
-  /** 回踩触发后的有效入场窗口（K 线数） */
-  retraceWindowBars: 8,
-  /** 现价距 OB 近端最多允许多远，避免回踩后行情已走远再追单 */
-  maxEntryDistanceAtr: 1.5,
+  /** 扫荡后价格单方向远离池超过该 ATR 倍数，视为该段行情已走远、放弃此池 */
+  abandonAtr: 4.0,
 } as const;
 
 interface Pool {
@@ -146,7 +142,7 @@ function buildObFromSweep(
   return bottom > 0 && top > bottom ? { top, bottom } : null;
 }
 
-/** 从单个流动性池识别它是否走出了规则 1 或规则 2 */
+/** 从单个流动性池识别它是否走出了规则 1 或规则 2（只看价格行为先后，不限 K 线根数） */
 function matchPool(
   candles: Candle[],
   pool: Pool,
@@ -164,66 +160,81 @@ function matchPool(
   }
   if (sweepIndex < 0) return null;
   const sweepCandle = candles[sweepIndex];
-  const fastEnd = Math.min(n - 1, sweepIndex + ICT_RULES.fastReversalBars);
 
-  // 规则 1：扫荡后快速反转
-  for (let k = sweepIndex + 1; k <= fastEnd; k++) {
-    if (!isStrongReversal(candles, k, pool.side, atr, sweepCandle)) continue;
-    const ob = buildObFromSweep(candles, sweepIndex, pool, atr);
-    if (!ob) return null;
-    return {
-      rule: "ict_sweep_retrace",
-      side: pool.side,
-      ...ob,
-      sweepIndex,
-      breakIndex: sweepIndex,
-      reversalIndex: k,
-      poolPrice: pool.price,
-      poolType: pool.type,
-      evidence: [
-        `扫 ${pool.type} @ ${pool.price.toFixed(2)}（K${sweepIndex}）后快速反转`,
-        `OB = ${ob.bottom.toFixed(2)}..${ob.top.toFixed(2)}（获取流动性那一段）`,
-      ],
-    };
-  }
+  let sawConsolidation = false;
+  for (let k = sweepIndex + 1; k < n; k++) {
+    const c = candles[k];
 
-  // 规则 2：没快速反转 → 回到流动性处震荡 → 再突破 → 立刻反转
-  let consolBars = 0;
-  for (let k = sweepIndex + 1; k <= fastEnd; k++) {
-    if (atPool(candles[k], pool, atr)) consolBars++;
-  }
-  if (consolBars < ICT_RULES.minConsolidationBars) return null;
-
-  const consolEnd = Math.min(n - 1, fastEnd + ICT_RULES.maxConsolidationBars);
-  for (let b = fastEnd + 1; b <= consolEnd; b++) {
-    if (!sweptBy(candles[b], pool)) continue; // 等待二次突破/扫荡
-    const revEnd = Math.min(n - 1, b + ICT_RULES.fastReversalBars);
-    for (let r = b + 1; r <= revEnd; r++) {
-      if (!isStrongReversal(candles, r, pool.side, atr, candles[b])) continue;
-      const ob = buildObFromSweep(candles, b, pool, atr);
+    // 规则 1：扫荡后（回池震荡之前）出现强反转
+    if (isStrongReversal(candles, k, pool.side, atr, sweepCandle)) {
+      if (sawConsolidation) return null; // 震荡后无二次突破的反转，不属于两条规则
+      const ob = buildObFromSweep(candles, sweepIndex, pool, atr);
       if (!ob) return null;
       return {
-        rule: "ict_sweep_consolidate_reverse",
+        rule: "ict_sweep_retrace",
         side: pool.side,
         ...ob,
         sweepIndex,
-        breakIndex: b,
-        reversalIndex: r,
+        breakIndex: sweepIndex,
+        reversalIndex: k,
         poolPrice: pool.price,
         poolType: pool.type,
         evidence: [
-          `首次扫 ${pool.type} @ ${pool.price.toFixed(2)} 后未快速反转，回池震荡 ${consolBars} 根`,
-          `二次突破 @ K${b} 后立刻反转（K${r}）`,
-          `OB = ${ob.bottom.toFixed(2)}..${ob.top.toFixed(2)}（二次扫荡那一段）`,
+          `扫 ${pool.type} @ ${pool.price.toFixed(2)}（K${sweepIndex}）后快速反转`,
+          `OB = ${ob.bottom.toFixed(2)}..${ob.top.toFixed(2)}（获取流动性那一段）`,
         ],
       };
     }
-    break; // 找到第一次二次突破但没反转，则本次池不成立
+
+    // 回到流动性价位附近震荡 → 转入规则 2 路径
+    if (atPool(c, pool, atr)) {
+      sawConsolidation = true;
+      continue;
+    }
+
+    if (sawConsolidation && sweptBy(c, pool)) {
+      // 规则 2：震荡后再次突破（二次扫荡）→ 立刻反转，取二次扫荡段为 OB
+      for (let r = k + 1; r < n; r++) {
+        if (isStrongReversal(candles, r, pool.side, atr, c)) {
+          const ob = buildObFromSweep(candles, k, pool, atr);
+          if (!ob) return null;
+          return {
+            rule: "ict_sweep_consolidate_reverse",
+            side: pool.side,
+            ...ob,
+            sweepIndex,
+            breakIndex: k,
+            reversalIndex: r,
+            poolPrice: pool.price,
+            poolType: pool.type,
+            evidence: [
+              `首次扫 ${pool.type} @ ${pool.price.toFixed(2)} 后未快速反转，回到流动性处震荡`,
+              `二次突破 @ K${k} 后立刻反转（K${r}）`,
+              `OB = ${ob.bottom.toFixed(2)}..${ob.top.toFixed(2)}（二次扫荡那一段）`,
+            ],
+          };
+        }
+        // 价格已单方向远离二次扫荡极值，仍未反转 → 该段反转不成立
+        const gone = pool.side === "long"
+          ? c.low - candles[r].low > atr * ICT_RULES.abandonAtr
+          : candles[r].high - c.high > atr * ICT_RULES.abandonAtr;
+        if (gone) return null;
+      }
+      return null;
+    }
+
+    // 尚未回到流动性处震荡，价格已单方向走远 → 此池不再成立
+    if (!sawConsolidation) {
+      const gone = pool.side === "long"
+        ? c.close - pool.price > atr * ICT_RULES.abandonAtr
+        : pool.price - c.close > atr * ICT_RULES.abandonAtr;
+      if (gone) return null;
+    }
   }
   return null;
 }
 
-/** 检测最近一个有效的 ICT 结构及其回踩状态 */
+/** 检测最近一个有效的 ICT 结构及其回踩状态（不限回踩发生后的 K 线根数） */
 export function detectIctSetup(
   candles: Candle[],
   timeframe: string,
@@ -233,7 +244,8 @@ export function detectIctSetup(
   const lookback = SMC_CONFIG.pivotLookbackPerTf[timeframe] ?? SMC_CONFIG.pivotLookback;
   if (n < lookback * 2 + 8 || atr <= 0) return { setup: null, state: "none", retraceIndex: null };
 
-  const pools = findPools(candles, lookback);
+  // 从最近的摆动点往前找，兼顾开销与新鲜度
+  const pools = findPools(candles, lookback).slice(-40).reverse();
   const setups: IctOb[] = [];
   for (const pool of pools) {
     const setup = matchPool(candles, pool, lookback, atr);
@@ -241,8 +253,9 @@ export function detectIctSetup(
   }
   if (setups.length === 0) return { setup: null, state: "none", retraceIndex: null };
 
-  // 优先最新反转；同时若出现「二次扫荡段」稍晚的规则 2，按 reversalIndex 排序即可
-  setups.sort((a, b) => b.reversalIndex - a.reversalIndex);
+  // 同一段二次扫荡+反转可能被近端池识别为规则 1、被首次扫荡池识别为规则 2；
+  // 反转相同时优先起点更早的完整路径（规则 2），保留用户语义。
+  setups.sort((a, b) => b.reversalIndex - a.reversalIndex || a.sweepIndex - b.sweepIndex);
 
   for (const setup of setups) {
     let retraceIndex: number | null = null;
@@ -260,9 +273,7 @@ export function detectIctSetup(
         break;
       }
     }
-    if (retraceIndex === null) continue;
-    if (n - 1 - retraceIndex > ICT_RULES.retraceWindowBars) continue; // 已回踩过并离开，不追
-    return { setup, state: "retraced", retraceIndex };
+    if (retraceIndex !== null) return { setup, state: "retraced", retraceIndex };
   }
 
   // 最新结构还没回踩 → 等待回踩
@@ -287,9 +298,6 @@ export function buildIctCandidate(
   const n = candles.length;
   const price = report?.currentPrice ?? candles[n - 1].close;
   const sign = ob.side === "long" ? 1 : -1;
-  // 回踩后价格已显著离开 OB，视为错过，不追
-  const distToOb = ob.side === "long" ? price - ob.top : ob.bottom - price;
-  if (distToOb > atr * ICT_RULES.maxEntryDistanceAtr) return null;
   const buffer = atr * params.entryBufferAtr;
   let entry = ob.side === "long" ? ob.top - buffer : ob.bottom + buffer;
   // 若价格已深入 OB，挂在现价内侧一点，仍保持在 OB 区间内
